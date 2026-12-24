@@ -33,6 +33,7 @@ when your administrator role has another name.
 | Network (admin) | agents, segments | | enable / disable an agent |
 | Storage | volumes, snapshots, backups, volume types, transfers, volume services (admin) | all but services | attach, detach, extend, restore a backup |
 | Image | images | upload | |
+| Load balancing | load balancers, listeners, pools, members, health monitors, L7 policies and rules, amphorae (admin) | all but amphorae | failover, cascade delete |
 | Identity | projects, application credentials | all | |
 | Identity (admin) | users, groups, roles, role assignments, domains, services, endpoints, regions | all but the last three | |
 
@@ -72,7 +73,7 @@ The token is cached in the Linux kernel keyring, in memory only, until it expire
 |---|---|
 | colours, glyphs, sizes, refresh rate after a change | `internal/ui/theme.go` |
 | keys, footer and help texts | `internal/ui/keymap.go` |
-| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage,identity}.go` |
+| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage,loadbalancer,identity}.go` |
 | page layout: header, sidebar, activity, footer | `internal/ui/view.go` |
 | the table, describe view, forms, dialogs | `internal/ui/{list,text_screen,form,modals}.go` |
 | what the overview counts, and the quotas | `internal/resource/quota.go` |

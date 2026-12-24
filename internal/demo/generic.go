@@ -154,6 +154,9 @@ func (s *Server) seedGeneric() {
 		placeOn(o, []string{"cmp-1", "cmp-1", "cmp-2"}[i%3])
 	}
 	id := func(coll string, i int) any { return s.items[coll][i]["id"] }
+	lb, listener, pool := newID(), newID(), newID()
+	ok := m{"provisioning_status": "ACTIVE", "operating_status": "ONLINE", "created_at": now}
+	with := func(o m) m { defaults(o, ok); return o }
 	project := func(id, name string) m { return m{"id": id, "name": name, "domain_id": "default", "enabled": true} }
 	for path, l := range map[string][]m{
 		"compute/os-services": {
@@ -174,6 +177,15 @@ func (s *Server) seedGeneric() {
 		"network/agents": {
 			{"id": newID(), "host": "net-1", "agent_type": "L3 agent", "alive": true, "admin_state_up": true, "binary": "neutron-l3-agent"},
 			{"id": newID(), "host": "net-2", "agent_type": "DHCP agent", "alive": false, "admin_state_up": true, "binary": "neutron-dhcp-agent"},
+		},
+		"load-balancer/lbaas/loadbalancers": {with(m{"id": lb, "name": "front", "vip_address": "10.0.10.50", "vip_network_id": id("networks", 1), "provider": "amphora"})},
+		"load-balancer/lbaas/listeners": {with(m{"id": listener, "name": "http", "protocol": "HTTP", "protocol_port": 80, "default_pool_id": pool,
+			"loadbalancers": []any{m{"id": lb}}})},
+		"load-balancer/lbaas/pools": {with(m{"id": pool, "name": "web", "protocol": "HTTP", "lb_algorithm": "ROUND_ROBIN", "operating_status": "DEGRADED",
+			"loadbalancers": []any{m{"id": lb}}, "listeners": []any{m{"id": listener}}, "members": []any{m{"id": "1"}, m{"id": "2"}}})},
+		"load-balancer/lbaas/pools/" + pool + "/members": {
+			with(m{"id": newID(), "name": "web-1", "address": "10.0.10.11", "protocol_port": 80, "weight": 1}),
+			with(m{"id": newID(), "name": "web-3", "address": "10.0.10.13", "protocol_port": 80, "weight": 1, "operating_status": "ERROR"}),
 		},
 		"identity/domains":  {{"id": "default", "name": "Default", "enabled": true}},
 		"identity/projects": {project("demo", "demo"), project("p-ops", "ops")},

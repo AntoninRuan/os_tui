@@ -22,7 +22,7 @@ type QuotaSource struct {
 
 // OverviewKinds are counted in the region overview.
 var OverviewKinds = []string{
-	"server", "volume", "snapshot", "network", "subnet", "port", "router", "floatingip", "secgroup", "keypair",
+	"server", "volume", "snapshot", "network", "subnet", "port", "router", "floatingip", "secgroup", "loadbalancer", "keypair",
 }
 
 var QuotaSources = []QuotaSource{

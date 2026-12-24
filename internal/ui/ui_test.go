@@ -387,6 +387,29 @@ func TestAdminFieldsNeedTheRole(t *testing.T) {
 	}
 }
 
+func TestNestedKind(t *testing.T) {
+	d := start(t, false)
+	d.open("loadbalancer")
+	d.keys("enter", "enter", "enter")
+	d.sees("front › Listeners › http › Pools › web › Members (2)", "10.0.10.13")
+	d.keys("n")
+	d.typed("web-2")
+	d.keys("tab")
+	d.typed("10.0.10.12")
+	d.keys("ctrl+s")
+	d.sees("Members (3)", "10.0.10.12")
+	d.keys("d")
+	d.sees("Members › web-2")
+	if strings.Contains(d.m.View(), resource.CollectionPath) {
+		t.Error("internal attribute shown")
+	}
+	d.keys("h", "x", "y")
+	d.sees("Members (2)")
+	if w := d.s.Writes[len(d.s.Writes)-1]; !strings.HasPrefix(w, "DELETE /lbaas/pools/") {
+		t.Errorf("last write: %s", w)
+	}
+}
+
 func TestSecretIsShownOnce(t *testing.T) {
 	d := start(t, false)
 	d.open("appcred")
