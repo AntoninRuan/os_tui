@@ -14,18 +14,18 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/AntoninRuan/os_tui/internal/cloud"
-	"github.com/AntoninRuan/os_tui/internal/demo"
+	"github.com/AntoninRuan/os_tui/internal/fakecloud"
 	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 type driver struct {
 	t *testing.T
 	m *Model
-	s *demo.Server
+	s *fakecloud.Server
 }
 
 func start(t *testing.T, readOnly bool) *driver {
-	s := demo.Start()
+	s := fakecloud.Start()
 	s.Delay = 0
 	t.Cleanup(s.Close)
 	d := &driver{t, New(Options{

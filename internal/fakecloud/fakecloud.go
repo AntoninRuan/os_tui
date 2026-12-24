@@ -1,6 +1,6 @@
-// Package demo is a small in-memory OpenStack: enough of Keystone, Nova,
-// Neutron, Cinder and Glance to use the TUI without a cloud.
-package demo
+// Package fakecloud is a small in-memory OpenStack: enough of Keystone, Nova,
+// Neutron, Cinder and Glance to test the TUI without a cloud.
+package fakecloud
 
 import (
 	"encoding/json"

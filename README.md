@@ -3,7 +3,6 @@
 A terminal UI for OpenStack: browse, create, act on and delete resources.
 
     make build
-    ./bin/ostui --demo                  # in-memory fake cloud, nothing to break
     ./bin/ostui --cloud OVH_PAR         # a cloud of clouds.yaml
     ./bin/ostui --cloud OVH_PAR --readonly
 
@@ -91,4 +90,4 @@ The token is cached in the Linux kernel keyring, in memory only, until it expire
 | the `openstack` commands shown by the forms | `internal/resource/cli.go`, or `CLI` next to the form |
 | what `⏎` opens for a resource | its `Open` in `internal/resource/*.go` |
 | service types of the catalog | `internal/cloud/services.go` |
-| the fake cloud | `internal/demo/{demo,generic}.go` |
+| the fake cloud of the tests | `internal/fakecloud/*.go` |
