@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/AntoninRuan/os_tui/internal/cloud"
 	"github.com/AntoninRuan/os_tui/internal/demo"
@@ -214,12 +215,13 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 			for _, k := range append(d.m.shownKinds(), overviewKind) {
 				d.run(d.m.goTo(k))
 				check(k.Name)
-				for _, key := range []string{"enter", "d", "a", "?", "n", "f"} {
+				for _, key := range []string{"enter", "d", "a", "?", "n", "f", ":", "/"} {
 					d.keys(key)
 					check(k.Name + " " + key)
 					for len(d.m.modals) > 0 {
 						d.keys("esc")
 					}
+					d.m.prompt = nil
 					d.run(d.m.goTo(k))
 				}
 			}
@@ -562,5 +564,34 @@ func TestShowAndSetQuotas(t *testing.T) {
 	d.keys("ctrl+s")
 	if w := d.s.Writes; len(w) != 1 || !strings.HasPrefix(w[0], "PUT /os-quota-sets/") {
 		t.Errorf("writes: %v", w)
+	}
+}
+
+func TestCommandAndFilterShareTheirPlace(t *testing.T) {
+	d := start(t, false)
+	d.open("network")
+	line := func(want string) int {
+		t.Helper()
+		for i, l := range strings.Split(ansi.Strip(d.m.View()), "\n") {
+			if strings.Contains(l, want) {
+				return i
+			}
+		}
+		t.Fatalf("%q not on screen:\n%s", want, d.m.View())
+		return 0
+	}
+	d.typed(":sub")
+	command := line(" :sub")
+	d.keys("esc")
+	d.typed("/back")
+	if filter := line(" /back"); filter != command || command > line("Networks (") {
+		t.Errorf("command on line %d, filter on line %d", command, filter)
+	}
+	d.keys("enter")
+	d.sees("Networks (1)  /back")
+	d.keys("d")
+	d.typed("/mtu")
+	if search := line(" /mtu"); search != command {
+		t.Errorf("command on line %d, search on line %d", command, search)
 	}
 }

@@ -162,6 +162,9 @@ func (l *listScreen) handle(m *Model, k tea.KeyMsg) (tea.Cmd, bool) {
 		case cmdBack:
 			l.filtering, l.filter = false, input{}
 		default:
+			if k.String() == "backspace" && len(l.filter.text) == 0 {
+				l.filtering = false
+			}
 			l.filter.edit(k)
 		}
 		return nil, true
@@ -296,10 +299,8 @@ func (l *listScreen) view(m *Model, w, h int) string {
 	if n := len(l.marks); n > 0 {
 		title += keyStyle.Render(fmt.Sprintf("  %s %d marked", glyphs.marked, n))
 	}
-	if l.filtering {
-		title += dimStyle.Render("  filter: ") + l.filter.view(30)
-	} else if len(l.filter.text) > 0 {
-		title += dimStyle.Render("  filter: ") + busyStyle.Render(l.filter.String())
+	if len(l.filter.text) > 0 && !l.filtering {
+		title += busyStyle.Render("  /" + l.filter.String())
 	}
 	lines := []string{truncate(title, w)}
 

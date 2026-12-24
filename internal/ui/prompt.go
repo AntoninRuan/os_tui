@@ -63,8 +63,7 @@ func (p *prompt) suggestions(m *Model) []string {
 }
 
 func (p *prompt) view(m *Model, w int) string {
-	line := keyStyle.Render(":") + p.in.view(min(40, w/2))
-	return truncate(line+"  "+dimStyle.Render(strings.Join(p.suggestions(m), "  ")), w)
+	return promptLine(":", &p.in, strings.Join(p.suggestions(m), "  "), w)
 }
 
 // execute runs ":<kind> [filter]", ":cloud [name]", ":region [name]" or ":q".

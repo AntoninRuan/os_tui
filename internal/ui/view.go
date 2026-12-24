@@ -47,15 +47,28 @@ func (m *Model) View() string {
 		mainW -= sidebarWidth + 2
 	}
 	mainH := bodyH
+	typing := m.viewPrompt(mainW)
+	if typing != "" {
+		mainH -= promptHeight
+		if mainH-logH-2 < 3 {
+			logH = 0
+		}
+	}
 	if logH > 0 {
 		mainH -= logH + 2
 	}
+	mainH = max(1, mainH)
 
 	side, main := blurBox, focusBox
-	if m.sidebarFocus {
+	if typing != "" {
+		main = blurBox
+	} else if m.sidebarFocus {
 		side, main = focusBox, blurBox
 	}
 	body := main.Width(mainW).Height(mainH).Render(m.top().view(m, mainW, mainH))
+	if typing != "" {
+		body = focusBox.Width(mainW).Render(typing) + "\n" + body
+	}
 	if logH > 0 {
 		body += "\n" + blurBox.Width(mainW).Height(logH).Render(m.viewLog(mainW, logH))
 	}
@@ -72,6 +85,29 @@ func (m *Model) View() string {
 		out = overlay(out, box.Padding(0, 1).Width(w+2).Render(s.view(m, w, m.h-4)), m.w, m.h)
 	}
 	return out
+}
+
+// viewPrompt is the line where commands, filters and searches are typed; empty
+// when there is none.
+func (m *Model) viewPrompt(w int) string {
+	if m.prompt != nil {
+		return m.prompt.view(m, w)
+	}
+	switch s := m.top().(type) {
+	case *listScreen:
+		if s.filtering {
+			return promptLine("/", &s.filter, "words are ANDed, !word excludes", w)
+		}
+	case *textScreen:
+		if s.searching {
+			return promptLine("/", &s.search, "search", w)
+		}
+	}
+	return ""
+}
+
+func promptLine(sign string, in *input, help string, w int) string {
+	return truncate(" "+keyStyle.Render(sign)+in.view(min(40, w/2))+"  "+dimStyle.Render(help), w)
 }
 
 func (m *Model) viewHeader() string {
@@ -182,11 +218,10 @@ func (m *Model) viewLog(w, h int) string {
 }
 
 func (m *Model) viewFooter() string {
-	if m.prompt != nil {
-		return m.prompt.view(m, m.w)
-	}
 	var hints []string
 	switch {
+	case m.prompt != nil && len(m.modals) == 0:
+		hints = append(footer(ctxInput), hint("tab", "complete"))
 	case len(m.modals) > 0:
 		hints = footer(m.modals[len(m.modals)-1].ctx())
 	case m.sidebarFocus:

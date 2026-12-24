@@ -11,7 +11,9 @@ import (
 // Everything about the look is here: colours, glyphs, sizes, timings.
 
 const (
-	sidebarWidth     = 22
+	sidebarWidth = 22
+	// promptHeight is the line typed after ":" or "/", with its border.
+	promptHeight     = 3
 	minWidthSidebar  = 90 // hide the sidebar on narrower terminals
 	minHeightLog     = 16 // hide the activity panel on shorter terminals
 	defaultLogHeight = 4

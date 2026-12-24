@@ -202,6 +202,9 @@ func (t *textScreen) handle(m *Model, k tea.KeyMsg) (tea.Cmd, bool) {
 		case cmdBack:
 			t.searching, t.search = false, input{}
 		default:
+			if k.String() == "backspace" && len(t.search.text) == 0 {
+				t.searching = false
+			}
 			t.search.edit(k)
 		}
 		return nil, true
@@ -277,9 +280,6 @@ func (t *textScreen) view(m *Model, w, h int) string {
 	if t.yaml {
 		title += dimStyle.Render("  yaml")
 	}
-	if t.searching {
-		title += dimStyle.Render("  search: ") + t.search.view(30)
-	}
 	var body []string
 	text := t.content(m)
 	if t.gone {
@@ -296,7 +296,7 @@ func (t *textScreen) view(m *Model, w, h int) string {
 		}
 	}
 	if term != "" && !t.searching {
-		title += dimStyle.Render("  search: ") + busyStyle.Render(fmt.Sprintf("%s (%d)", t.search.String(), len(t.hits)))
+		title += busyStyle.Render(fmt.Sprintf("  /%s (%d)", t.search.String(), len(t.hits)))
 	}
 	t.page, t.total = max(1, h-1), len(body)
 	last := max(0, t.total-t.page)
