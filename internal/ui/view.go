@@ -12,6 +12,13 @@ import (
 
 func (m *Model) sidebarVisible() bool { return !m.sidebarHidden && m.w >= minWidthSidebar }
 
+func (m *Model) currentData() *collection {
+	if l := m.list(); l != nil {
+		return m.coll(l.key())
+	}
+	return &collection{}
+}
+
 func (m *Model) breadcrumb() string {
 	var parts []string
 	for _, s := range m.stack {
@@ -93,7 +100,7 @@ func (m *Model) viewHeader() string {
 	if m.allProjects {
 		parts = append(parts, busyStyle.Render("all projects"))
 	}
-	c := m.coll(m.kind().Name)
+	c := m.currentData()
 	switch {
 	case m.connecting:
 		parts = append(parts, busyStyle.Render(glyphs.busy+" connecting"))
@@ -118,17 +125,30 @@ func shortDuration(d time.Duration) string {
 }
 
 func (m *Model) viewSidebar(w, h int) string {
+	lines, at := m.sidebarLines(w, false)
+	if len(lines) > h {
+		lines, at = m.sidebarLines(w, true)
+	}
+	return fit(lines[scrollTo(at, 0, h, len(lines)):], h)
+}
+
+// sidebarLines returns the lines and the position of the current kind. folded
+// only unfolds the group of the current kind.
+func (m *Model) sidebarLines(w int, folded bool) ([]string, int) {
 	var lines []string
 	group := ""
 	cur := m.kind()
 	at := 0
-	for _, k := range append([]*resource.Kind{overviewKind}, visibleKinds()...) {
+	for _, k := range append([]*resource.Kind{overviewKind}, m.shownKinds()...) {
 		if k.Group != group {
-			if len(lines) > 0 {
+			group = k.Group
+			if !folded {
 				lines = append(lines, "")
 			}
-			group = k.Group
 			lines = append(lines, headStyle.Render(" "+strings.ToUpper(group)))
+		}
+		if folded && k.Group != "" && k.Group != cur.Group {
+			continue
 		}
 		n := ""
 		if c := m.data[k.Name]; c != nil && !c.at.IsZero() {
@@ -150,7 +170,7 @@ func (m *Model) viewSidebar(w, h int) string {
 		}
 		lines = append(lines, line)
 	}
-	return fit(lines[scrollTo(at, 0, h, len(lines)):], h)
+	return lines, at
 }
 
 func (m *Model) viewLog(w, h int) string {

@@ -26,7 +26,7 @@ func (s *overviewScreen) title(*Model) string { return "Overview" }
 
 // items are the selectable lines: the kinds, then the objects in error.
 func (s *overviewScreen) items(m *Model) (kinds, errors []overviewItem) {
-	for _, name := range resource.OverviewKinds {
+	for _, name := range m.overviewKinds() {
 		k := resource.ByName(name)
 		c := m.coll(name)
 		statusOf := func(resource.Object) string { return "" }
@@ -154,9 +154,15 @@ func (s *overviewScreen) view(m *Model, w, h int) string {
 	return fit(out, h)
 }
 
+func (m *Model) overviewKinds() []string {
+	return slices.DeleteFunc(slices.Clone(resource.OverviewKinds), func(k string) bool {
+		return !m.connected || !m.sess.HasService(resource.ByName(k).Service)
+	})
+}
+
 // overviewComplete tells whether every counted kind is loaded.
 func (m *Model) overviewComplete() bool {
-	return !slices.ContainsFunc(resource.OverviewKinds, func(k string) bool {
+	return !slices.ContainsFunc(m.overviewKinds(), func(k string) bool {
 		c := m.coll(k)
 		return c.at.IsZero() || c.err != nil
 	})

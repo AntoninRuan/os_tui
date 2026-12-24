@@ -46,14 +46,18 @@ type listScreen struct {
 }
 
 func newList(k *resource.Kind, s *scope) *listScreen {
-	l := &listScreen{kind: k, scope: s, marks: map[string]bool{}, page: 10}
-	for _, c := range k.Columns {
-		if !c.Detail {
-			l.cols = append(l.cols, c)
-		}
-	}
-	return l
+	return &listScreen{kind: k, scope: s, marks: map[string]bool{}, page: 10}
 }
+
+func (l *listScreen) parent() resource.Object {
+	if l.scope == nil {
+		return nil
+	}
+	return l.scope.obj
+}
+
+// key is where the listed objects are in the data of the model.
+func (l *listScreen) key() string { return l.kind.Key(l.parent()) }
 
 func (l *listScreen) ctx() keyContext {
 	if l.filtering {
@@ -74,10 +78,16 @@ func (l *listScreen) title(m *Model) string {
 
 // rows returns the visible rows, and moves the cursor along its object.
 func (l *listScreen) rows(m *Model) []row {
+	l.cols = nil
+	for _, c := range l.kind.Columns {
+		if !c.Detail || c.Admin && m.admin() {
+			l.cols = append(l.cols, c)
+		}
+	}
 	var out []row
 	terms := strings.Fields(strings.ToLower(l.filter.String()))
-	for _, o := range m.coll(l.kind.Name).items {
-		if l.scope != nil && !l.scope.link.Match(l.scope.obj, o) {
+	for _, o := range m.coll(l.key()).items {
+		if l.scope != nil && l.scope.link.Match != nil && !l.scope.link.Match(l.scope.obj, o) {
 			continue
 		}
 		r := row{id: l.kind.IDOf(o), obj: o}
@@ -235,8 +245,8 @@ func (l *listScreen) handle(m *Model, k tea.KeyMsg) (tea.Cmd, bool) {
 		case cmdDelete:
 			return m.confirmDelete(l.kind, l.targets(rows)), true
 		default:
-			for _, a := range l.kind.Actions {
-				if a.Key == k.String() && !k.Paste {
+			for _, a := range m.actions(l.kind) {
+				if a.Key != "" && a.Key == k.String() && !k.Paste {
 					return m.runAction(l.kind, a, l.targets(rows)), true
 				}
 			}
@@ -261,11 +271,15 @@ func (l *listScreen) targets(rows []row) []resource.Object {
 }
 
 func (m *Model) toggleAllProjects() tea.Cmd {
-	m.allProjects = !m.allProjects
+	m.setAllProjects(!m.allProjects)
+	return m.show()
+}
+
+func (m *Model) setAllProjects(on bool) {
+	m.allProjects = on
 	m.gen++
 	m.data, m.quotas = map[string]*collection{}, map[string]*quota{}
-	m.log("all projects: %v", m.allProjects)
-	return m.show()
+	m.log("all projects: %v", on)
 }
 
 func (m *Model) copy(s string) {
@@ -275,7 +289,7 @@ func (m *Model) copy(s string) {
 
 func (l *listScreen) view(m *Model, w, h int) string {
 	rows := l.rows(m)
-	c := m.coll(l.kind.Name)
+	c := m.coll(l.key())
 
 	title := titleStyle.Render(" " + m.breadcrumb())
 	title += dimStyle.Render(fmt.Sprintf(" (%d)", len(rows)))
@@ -322,8 +336,9 @@ func (l *listScreen) view(m *Model, w, h int) string {
 			}
 			plain += cell
 			if l.cols[j].Status {
-				state, hasStatus = healthOf(r.cells[j]), true
-				cell = state.style().Render(cell)
+				h := healthOf(r.cells[j])
+				state, hasStatus = max(state, h), true
+				cell = h.style().Render(cell)
 			}
 			colored += cell
 		}
@@ -352,7 +367,7 @@ func (l *listScreen) emptyText(m *Model, c *collection, w int) string {
 		return busyStyle.Render("loading…")
 	case len(l.filter.text) > 0:
 		return dimStyle.Render("nothing matches the filter · esc: clear")
-	case l.kind.Create != nil:
+	case l.kind.Creatable():
 		return dimStyle.Render("nothing here · n: create one")
 	}
 	return dimStyle.Render("nothing here")

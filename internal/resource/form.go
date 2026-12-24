@@ -20,7 +20,11 @@ type Field struct {
 	Key, Label, Help string
 	Type             FieldType
 	Required         bool
-	Default          string
+	// Admin fields are shown to administrators only.
+	Admin bool
+	// Secret fields are masked.
+	Secret  bool
+	Default string
 	// Kind feeds a Select or Multi with the objects of a kind; Options with
 	// fixed values.
 	Kind    string
@@ -168,4 +172,44 @@ func set(body map[string]any, v Values, keys ...string) {
 
 func post(svc, path, key string, body map[string]any) Request {
 	return Request{Method: "POST", Service: svc, Path: path, Body: map[string]any{key: body}}
+}
+
+// Map reads comma-separated key=value pairs.
+func (v Values) Map(k string) map[string]any {
+	out := map[string]any{}
+	for _, p := range v.List(k) {
+		a, b, _ := strings.Cut(p, "=")
+		out[strings.TrimSpace(a)] = strings.TrimSpace(b)
+	}
+	return out
+}
+
+func isKeyValue(s string) error {
+	if k, _, ok := strings.Cut(s, "="); !ok || strings.TrimSpace(k) == "" {
+		return fmt.Errorf("expected key=value")
+	}
+	return nil
+}
+
+// flat is a creation whose body is not nested under a key.
+func flat(svc, path string, b body) Request {
+	return Request{Method: "POST", Service: svc, Path: path, Body: b}
+}
+
+// ownerField lets an administrator create a resource for another project.
+var ownerField = Field{Key: "project", Label: "Project", Type: Select, Kind: "project", Admin: true,
+	Help: "Admin: owner of the resource. Empty: the current project."}
+
+// single is a form sending one request, with one equivalent command.
+func single(title string, fields []Field, cli func(Values, Namer) *Command, submit func(Values) Request) *Form {
+	return &Form{Title: title, Fields: fields, CLI: oneCommand(cli),
+		Submit: func(v Values) (Request, error) { return submit(v), nil }}
+}
+
+func choose(key, label string, options ...string) Field {
+	return Field{Key: key, Label: label, Type: Select, Options: options, Required: true}
+}
+
+func pick(key, label, kind string) Field {
+	return Field{Key: key, Label: label, Type: Select, Kind: kind, Required: true}
 }

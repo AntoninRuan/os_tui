@@ -51,6 +51,11 @@ func (d *driver) run(cmd tea.Cmd) {
 	}
 }
 
+func (d *driver) open(kind string) {
+	d.t.Helper()
+	d.run(d.m.goTo(resource.ByName(kind)))
+}
+
 func (d *driver) keys(keys ...string) {
 	special := map[string]tea.KeyType{"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "ctrl+s": tea.KeyCtrlS,
 		"ctrl+u": tea.KeyCtrlU, "ctrl+d": tea.KeyCtrlD, "ctrl+p": tea.KeyCtrlP, "up": tea.KeyUp, "down": tea.KeyDown, "shift+tab": tea.KeyShiftTab}
@@ -163,10 +168,14 @@ func TestBatchAndErrors(t *testing.T) {
 
 func TestReadOnlyNeverWrites(t *testing.T) {
 	d := start(t, true)
-	for range visibleKinds() {
+	for range d.m.shownKinds() {
 		d.keys("tab", "n", "x", "y")
 		for _, a := range d.m.list().kind.Actions {
-			d.keys(a.Key, "y", "esc", "esc")
+			l := d.m.list()
+			if rows := l.rows(d.m); len(rows) > 0 {
+				d.run(d.m.runAction(l.kind, a, l.targets(rows)))
+				d.keys("y", "esc", "esc")
+			}
 		}
 	}
 	for _, w := range d.s.Writes {
@@ -200,7 +209,7 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 					}
 				}
 			}
-			for _, k := range append(visibleKinds(), overviewKind) {
+			for _, k := range append(d.m.shownKinds(), overviewKind) {
 				d.run(d.m.goTo(k))
 				check(k.Name)
 				for _, key := range []string{"enter", "d", "a", "?", "n", "f"} {
@@ -240,6 +249,9 @@ func TestKeysDoNotCollide(t *testing.T) {
 	}
 	for _, k := range resource.Kinds {
 		for _, a := range k.Actions {
+			if a.Key == "" {
+				continue
+			}
 			if bound[ctxList][a.Key] || bound[ctxGlobal][a.Key] {
 				t.Errorf("%s: key %s of %q is already bound", k.Name, a.Key, a.Label)
 			}

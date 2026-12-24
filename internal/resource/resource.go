@@ -5,8 +5,11 @@ package resource
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -86,26 +89,33 @@ type Column struct {
 	Status bool
 	// Detail hides the column from tables: it only shows in the describe view.
 	Detail bool
+	// Admin shows a Detail column in the tables of administrators.
+	Admin bool
 }
 
 // Link goes from an object to the related objects of another kind.
 type Link struct {
 	Label string
 	Kind  string
+	// Match selects the children; nil for a nested kind.
 	Match func(parent, child Object) bool
 	// Prefill gives form values for a resource created from the linked list.
 	Prefill func(parent Object) map[string]string
 }
 
 type Action struct {
+	// Key runs the action from the list; without one it is only in the menu.
 	Key     string
 	Label   string
+	Admin   bool
 	Confirm bool
 	Danger  bool
 	Enabled func(Object) bool
 	Request func(Object) Request
 	// Form asks for parameters first; Request is unused then.
 	Form func(Object) *Form
+	// Batch allows the form on several objects, with the same values.
+	Batch bool
 	// Output turns the answer into text to show.
 	Output func(Object) string
 }
@@ -114,7 +124,11 @@ type Action struct {
 type Request struct {
 	Method, Service, Path string
 	Body                  map[string]any
-	Next                  func(Object) *Request
+	// File is uploaded instead of Body.
+	File string
+	// Patch is a JSON patch, sent instead of Body.
+	Patch []map[string]any
+	Next  func(Object) *Request
 }
 
 type Kind struct {
@@ -124,9 +138,20 @@ type Kind struct {
 	Group   string
 	// Hidden kinds only feed the forms.
 	Hidden bool
+	// Admin kinds are listed in the sidebar for administrators only.
+	Admin bool
 
 	Service string
 	Path    string
+	// PathOf makes a nested kind: its collection belongs to a parent, and is only
+	// reachable from it.
+	PathOf func(parent Object) string
+	// ItemPath overrides Path + ID.
+	ItemPath func(Object) string
+	// ID overrides IDKey.
+	ID func(Object) string
+	// NonAdminPath lists what a normal user can see, when it is another call.
+	NonAdminPath string
 	// ListPath is Path unless set, e.g. "/servers/detail".
 	ListPath string
 	ListKey  string
@@ -144,7 +169,11 @@ type Kind struct {
 	Open    string
 	Actions []Action
 	Create  func() *Form
-	// CreateKey is where the created object is in the answer.
+	// CreateIn is Create for a nested kind.
+	CreateIn func(parent Object) *Form
+	// Result is text to show once after a creation, such as a generated secret.
+	Result func(Object) string
+	// CreateKey is where the created object is in the answer; "." for the root.
 	CreateKey string
 	Deletable bool
 	// Touches lists the kinds a change of this one also changes.
@@ -152,6 +181,9 @@ type Kind struct {
 }
 
 func (k *Kind) IDOf(o Object) string {
+	if k.ID != nil {
+		return k.ID(o)
+	}
 	if k.IDKey != "" {
 		return o.Str(k.IDKey)
 	}
@@ -175,8 +207,32 @@ func (k *Kind) rawName(o Object) string {
 }
 
 func (k *Kind) DeleteRequest(o Object) Request {
-	return Request{Method: "DELETE", Service: k.Service, Path: k.Path + "/" + url.PathEscape(k.IDOf(o))}
+	return Request{Method: "DELETE", Service: k.Service, Path: k.itemPath(o)}
 }
+
+func (k *Kind) itemPath(o Object) string {
+	if k.ItemPath != nil {
+		return k.ItemPath(o)
+	}
+	base := k.Path
+	if k.PathOf != nil {
+		base = o.Str(CollectionPath)
+	}
+	return base + "/" + url.PathEscape(k.IDOf(o))
+}
+
+// CollectionPath is an attribute added to nested objects: where they come from.
+const CollectionPath = "_path"
+
+// Key identifies a collection: nested ones exist once per parent.
+func (k *Kind) Key(parent Object) string {
+	if k.PathOf == nil {
+		return k.Name
+	}
+	return k.Name + "@" + k.PathOf(parent)
+}
+
+func (k *Kind) Creatable() bool { return k.Create != nil || k.CreateIn != nil }
 
 // Refs lists the kinds needed to display this one.
 func (k *Kind) Refs() []string {
@@ -213,7 +269,7 @@ func ByName(name string) *Kind {
 func Find(s string) *Kind {
 	s = strings.ToLower(strings.TrimSpace(s))
 	for _, k := range Kinds {
-		if k.Hidden {
+		if k.Hidden || k.PathOf != nil {
 			continue
 		}
 		for _, n := range append([]string{k.Name, strings.ToLower(k.Title)}, k.Aliases...) {
@@ -340,4 +396,86 @@ func mebibytes(s string) string {
 		return s
 	}
 	return Bytes(fmt.Sprint(int64(f * (1 << 20))))
+}
+
+func healthy(title, path string) Column {
+	c := attr(title, path)
+	c.Status = true
+	return c
+}
+
+func joined(title, path string) Column {
+	return Column{Title: title, Value: func(o Object, _ Resolver) string { return join(o.List(path)) }}
+}
+
+// pairs shows an object as key=value.
+func pairs(title, path string) Column {
+	return Column{Title: title, Value: func(o Object, _ Resolver) string {
+		m, _ := o.Get(path).(map[string]any)
+		var out []string
+		for k, v := range m {
+			out = append(out, Text(k)+"="+Text(v))
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}}
+}
+
+// listed matches the children whose attribute is in a list of the parent, made
+// of values or of objects with an id.
+func listed(parentList, childPath string) func(p, c Object) bool {
+	return func(p, c Object) bool { return contains(p, parentList, c.Str(childPath)) }
+}
+
+// lists is the opposite: the parent is in a list of the child.
+func lists(childList string) func(p, c Object) bool {
+	return func(p, c Object) bool { return contains(c, childList, p.Str("id")) }
+}
+
+func contains(o Object, list, id string) bool {
+	for _, v := range o.List(list) {
+		if m, ok := v.(map[string]any); ok {
+			v = m["id"]
+		}
+		if Text(v) == id {
+			return true
+		}
+	}
+	return false
+}
+
+// adminOnly is a detail that administrators also see in the tables.
+func adminOnly(c Column) Column {
+	c.Detail, c.Admin = true, true
+	return c
+}
+
+// tableOf shows an object of objects, one line each, as an action's output.
+func tableOf(path string, cols ...string) func(Object) string {
+	return func(o Object) string {
+		m, _ := o.Get(path).(map[string]any)
+		var b strings.Builder
+		w := tabwriter.NewWriter(&b, 0, 0, 3, ' ', 0)
+		fmt.Fprintln(w, "\t"+strings.ToUpper(strings.Join(cols, "\t")))
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			if k == "id" {
+				continue
+			}
+			line := []string{Text(k)}
+			if in, ok := m[k].(map[string]any); ok {
+				for _, c := range cols {
+					line = append(line, Object(in).Str(c))
+				}
+			} else {
+				line = append(line, Text(m[k]))
+			}
+			fmt.Fprintln(w, strings.Join(line, "\t"))
+		}
+		w.Flush()
+		return b.String()
+	}
+}
+
+func get(svc string, path func(Object) string) func(Object) Request {
+	return func(o Object) Request { return Request{Method: "GET", Service: svc, Path: path(o)} }
 }

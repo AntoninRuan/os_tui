@@ -39,7 +39,7 @@ func (p *prompt) suggestions(m *Model) []string {
 	word, _, hasArg := strings.Cut(typed, " ")
 	switch {
 	case !hasArg:
-		for _, k := range visibleKinds() {
+		for _, k := range m.shownKinds() {
 			all = append(all, k.Name)
 		}
 		all = append(all, "overview", "cloud", "region", "quit")

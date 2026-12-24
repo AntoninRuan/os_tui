@@ -37,12 +37,14 @@ func newForm(k *resource.Kind, f *resource.Form, prefill map[string]string) *for
 			v = "false"
 		}
 		in := newInput(v)
+		in.secret = fd.Secret
 		s.inputs[fd.Key] = &in
 	}
 	return s
 }
 
 func (m *Model) openForm(f *formScreen) tea.Cmd {
+	f.form.Fields = slices.DeleteFunc(f.form.Fields, func(fd resource.Field) bool { return fd.Admin && !m.admin() })
 	m.stack = append(m.stack, f)
 	var kinds []string
 	for _, fd := range f.form.Fields {
@@ -54,7 +56,13 @@ func (m *Model) openForm(f *formScreen) tea.Cmd {
 }
 
 func (m *Model) openCreate(l *listScreen) tea.Cmd {
-	if l.kind.Create == nil {
+	var form *resource.Form
+	switch {
+	case l.kind.CreateIn != nil && l.scope != nil:
+		form = l.kind.CreateIn(l.scope.obj)
+	case l.kind.Create != nil:
+		form = l.kind.Create()
+	default:
 		m.logErr("%s cannot be created from here", strings.ToLower(l.kind.Title))
 		return nil
 	}
@@ -65,7 +73,7 @@ func (m *Model) openCreate(l *listScreen) tea.Cmd {
 	if l.scope != nil && l.scope.link.Prefill != nil {
 		prefill = l.scope.link.Prefill(l.scope.obj)
 	}
-	f := newForm(l.kind, l.kind.Create(), prefill)
+	f := newForm(l.kind, form, prefill)
 	f.submit = func(m *Model, v resource.Values) tea.Cmd {
 		label := "create " + l.kind.Name
 		if v["name"] != "" {
@@ -235,6 +243,7 @@ func (f *formScreen) choose(m *Model, fd resource.Field) {
 		f.set(fd.Key, strings.Join(ids, ","))
 		return nil
 	})
+	p.free = fd.Kind != ""
 	cur := f.values().List(fd.Key)
 	if fd.Type == resource.Multi {
 		p.multi, p.marks = true, cur

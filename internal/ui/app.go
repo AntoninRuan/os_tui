@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -20,7 +22,9 @@ type Options struct {
 	Cloud, Region string
 	NoCache       bool
 	ReadOnly      bool
-	Refresh       time.Duration
+	// Admin shows the admin kinds and fields whatever the roles of the token.
+	Admin   bool
+	Refresh time.Duration
 	// Clouds and Load give access to the configured clouds.
 	Clouds func() ([]string, error)
 	Load   func(name, region string) (*cloud.Config, error)
@@ -98,6 +102,7 @@ type (
 	}
 	listMsg struct {
 		gen   int
+		key   string
 		kind  *resource.Kind
 		items []resource.Object
 		err   error
@@ -241,9 +246,8 @@ func (m *Model) askPassword() {
 	cfg := *m.sess.Cfg
 	f := newForm(nil, &resource.Form{
 		Title:  "Password of " + cfg.Auth["username"],
-		Fields: []resource.Field{{Key: "password", Label: "Password", Required: true}},
+		Fields: []resource.Field{{Key: "password", Label: "Password", Required: true, Secret: true}},
 	}, nil)
-	f.inputs["password"].secret = true
 	f.submit = func(m *Model, v resource.Values) tea.Cmd {
 		auth := map[string]string{"password": v["password"]}
 		for k, x := range cfg.Auth {
@@ -318,8 +322,9 @@ func (m *Model) Lookup(kind, id string) (resource.Object, bool) {
 	return o, ok
 }
 
-func (m *Model) load(k *resource.Kind) tea.Cmd {
-	c := m.coll(k.Name)
+func (m *Model) load(k *resource.Kind, parent resource.Object) tea.Cmd {
+	key := k.Key(parent)
+	c := m.coll(key)
 	if c.loading || !m.connected || m.authErr != nil {
 		return nil
 	}
@@ -328,6 +333,12 @@ func (m *Model) load(k *resource.Kind) tea.Cmd {
 	if path == "" {
 		path = k.Path
 	}
+	if k.PathOf != nil {
+		path = k.PathOf(parent)
+	}
+	if k.NonAdminPath != "" && !m.admin() {
+		path = k.NonAdminPath
+	}
 	q := k.Query
 	if m.allProjects && k.AllProjects != nil {
 		q = k.AllProjects
@@ -335,14 +346,22 @@ func (m *Model) load(k *resource.Kind) tea.Cmd {
 	gen, ctx, sess := m.gen, m.reqCtx, m.sess
 	return func() tea.Msg {
 		raw, err := sess.List(ctx, k.Service, path, k.ListKey, q)
+		var he *cloud.HTTPError
+		if k.NonAdminPath != "" && errors.As(err, &he) && he.Status == http.StatusForbidden {
+			// An admin of the services is not always one of Keystone.
+			raw, err = sess.List(ctx, k.Service, k.NonAdminPath, k.ListKey, nil)
+		}
 		items := make([]resource.Object, 0, len(raw))
 		for _, o := range raw {
 			if in, ok := o[k.Unwrap].(map[string]any); ok && k.Unwrap != "" {
 				o = in
 			}
+			if k.PathOf != nil {
+				o[resource.CollectionPath] = path
+			}
 			items = append(items, o)
 		}
-		return listMsg{gen, k, items, err}
+		return listMsg{gen, key, k, items, err}
 	}
 }
 
@@ -350,11 +369,21 @@ func (m *Model) load(k *resource.Kind) tea.Cmd {
 func (m *Model) loadOlder(age time.Duration, kinds ...string) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, n := range kinds {
-		if time.Since(m.coll(n).at) > age {
-			cmds = append(cmds, m.load(resource.ByName(n)))
+		if k := resource.ByName(n); k.PathOf == nil && time.Since(m.coll(n).at) > age {
+			cmds = append(cmds, m.load(k, nil))
 		}
 	}
 	return tea.Batch(cmds...)
+}
+
+// loadCurrent loads the collection of the topmost list unless it is recent
+// enough.
+func (m *Model) loadCurrent(age time.Duration) tea.Cmd {
+	l := m.list()
+	if l == nil || time.Since(m.coll(l.key()).at) <= age {
+		return nil
+	}
+	return m.load(l.kind, l.parent())
 }
 
 // show loads what the current screen displays.
@@ -363,21 +392,25 @@ func (m *Model) show() tea.Cmd {
 	if k == overviewKind {
 		return m.loadOverview(fastRefresh)
 	}
-	return tea.Batch(m.load(k), m.loadOlder(refsMaxAge, k.Refs()...))
+	return tea.Batch(m.loadCurrent(0), m.loadOlder(refsMaxAge, k.Refs()...))
 }
 
 func (m *Model) onList(msg listMsg) {
 	if msg.gen != m.gen {
 		return
 	}
-	c := m.coll(msg.kind.Name)
+	c := m.coll(msg.key)
 	old := c.err
 	c.loading, c.at, c.err = false, time.Now(), msg.err
 	if msg.err != nil {
 		var ae *cloud.AuthError
+		var he *cloud.HTTPError
+		l := m.list()
 		if errors.As(msg.err, &ae) && m.authErr == nil {
 			m.authErr = msg.err
 			m.logErr("%v (press r to retry)", msg.err)
+		} else if errors.As(msg.err, &he) && he.Status == http.StatusForbidden && l != nil && l.key() != msg.key {
+			// Only loaded to show names: the IDs are shown instead.
 		} else if old == nil || old.Error() != msg.err.Error() {
 			m.logErr("%s: %v", strings.ToLower(msg.kind.Title), msg.err)
 		}
@@ -391,7 +424,7 @@ func (m *Model) onList(msg listMsg) {
 
 // loadOverview loads what the overview counts, and the quotas.
 func (m *Model) loadOverview(age time.Duration) tea.Cmd {
-	cmds := []tea.Cmd{m.loadOlder(age, resource.OverviewKinds...)}
+	cmds := []tea.Cmd{m.loadOlder(age, m.overviewKinds()...)}
 	if !m.connected || m.authErr != nil {
 		return nil
 	}
@@ -438,12 +471,12 @@ func (m *Model) onTick() tea.Cmd {
 	}
 	watching := time.Now().Before(m.watchUntil)
 	every := m.opts.Refresh
-	if watching || m.hasBusy(k) {
+	if watching || m.hasBusy(m.list()) {
 		every = fastRefresh
 	}
 	var cmds []tea.Cmd
 	if every > 0 {
-		cmds = append(cmds, m.loadOlder(every, k.Name))
+		cmds = append(cmds, m.loadCurrent(every))
 	}
 	if watching {
 		cmds = append(cmds, m.loadOlder(fastRefresh, m.watched...))
@@ -451,12 +484,12 @@ func (m *Model) onTick() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *Model) hasBusy(k *resource.Kind) bool {
-	for _, col := range k.Columns {
+func (m *Model) hasBusy(l *listScreen) bool {
+	for _, col := range l.kind.Columns {
 		if !col.Status {
 			continue
 		}
-		for _, o := range m.coll(k.Name).items {
+		for _, o := range m.coll(l.key()).items {
 			if healthOf(col.Value(o, m)) == busy {
 				return true
 			}
@@ -495,7 +528,11 @@ func (m *Model) do(t task) tea.Cmd {
 		// Not tied to the screen: a change must not be cut by a cloud switch.
 		ctx := context.Background()
 		for req := &t.req; req != nil; {
-			out, err := sess.Call(ctx, req.Method, req.Service, req.Path, nil, bodyOf(req))
+			body, err := bodyOf(req)
+			var out map[string]any
+			if err == nil {
+				out, err = sess.Call(ctx, req.Method, req.Service, req.Path, nil, body)
+			}
 			if err != nil {
 				res.err = err
 				return res
@@ -515,11 +552,17 @@ func (m *Model) do(t task) tea.Cmd {
 }
 
 // bodyOf avoids sending "null" for a nil map.
-func bodyOf(r *resource.Request) any {
-	if r.Body == nil {
-		return nil
+func bodyOf(r *resource.Request) (any, error) {
+	if r.File != "" {
+		return os.Open(r.File)
 	}
-	return r.Body
+	if r.Patch != nil {
+		return r.Patch, nil
+	}
+	if r.Body == nil {
+		return nil, nil
+	}
+	return r.Body, nil
 }
 
 func (m *Model) onResult(msg resultMsg) tea.Cmd {
@@ -557,13 +600,28 @@ func (m *Model) onResult(msg resultMsg) tea.Cmd {
 		return nil
 	}
 	if t.createKey != "" && m.kind() == t.kind {
-		if o, ok := msg.obj.Get(t.createKey).(map[string]any); ok {
+		o, _ := msg.obj.Get(t.createKey).(map[string]any)
+		if t.createKey == "." {
+			o = msg.obj
+		}
+		if o != nil {
 			m.list().want = t.kind.IDOf(o)
 		}
 	}
 	m.watched = append([]string{t.kind.Name}, t.kind.Touches...)
 	m.watchUntil = time.Now().Add(watchAfterChange)
-	return m.loadOlder(0, m.watched...)
+	cmds := []tea.Cmd{m.loadOlder(0, m.watched...)}
+	if t.kind.PathOf != nil {
+		cmds = append(cmds, m.loadCurrent(0))
+	}
+	if t.createKey != "" && t.kind.Result != nil {
+		if text := t.kind.Result(msg.obj); text != "" {
+			out := newOutput(t.label, text)
+			out.copyText = text
+			m.stack = append(m.stack, out)
+		}
+	}
+	return tea.Batch(cmds...)
 }
 
 // Navigation.
@@ -608,13 +666,13 @@ func (m *Model) push(s screen) tea.Cmd {
 func (m *Model) back() tea.Cmd {
 	if len(m.stack) > 1 {
 		m.stack = m.stack[:len(m.stack)-1]
-		return m.loadOlder(fastRefresh, m.kind().Name)
+		return m.loadCurrent(fastRefresh)
 	}
 	return nil
 }
 
 func (m *Model) nextKind(step int) tea.Cmd {
-	kinds := append([]*resource.Kind{overviewKind}, visibleKinds()...)
+	kinds := append([]*resource.Kind{overviewKind}, m.shownKinds()...)
 	i := slices.Index(kinds, m.kind())
 	return m.goTo(kinds[(i+step+len(kinds))%len(kinds)])
 }
@@ -622,12 +680,24 @@ func (m *Model) nextKind(step int) tea.Cmd {
 func visibleKinds() []*resource.Kind {
 	var out []*resource.Kind
 	for _, k := range resource.Kinds {
-		if !k.Hidden {
+		if !k.Hidden && k.PathOf == nil {
 			out = append(out, k)
 		}
 	}
 	return out
 }
+
+// shownKinds are the visible kinds the cloud and the user's role give access to.
+func (m *Model) shownKinds() []*resource.Kind {
+	return slices.DeleteFunc(visibleKinds(), func(k *resource.Kind) bool {
+		if k == m.kind() {
+			return false
+		}
+		return k.Admin && !m.admin() || m.connected && !m.sess.HasService(k.Service) || !m.connected && k.Service != "compute"
+	})
+}
+
+func (m *Model) admin() bool { return m.opts.Admin || m.connected && m.sess.Admin() }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -671,7 +741,7 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 		case cmdTop:
 			return m.goTo(overviewKind)
 		case cmdBottom:
-			kinds := visibleKinds()
+			kinds := m.shownKinds()
 			return m.goTo(kinds[len(kinds)-1])
 		case cmdRight:
 			m.sidebarFocus = false
@@ -730,5 +800,5 @@ func (m *Model) refresh() tea.Cmd {
 	if k == overviewKind {
 		return m.loadOverview(0)
 	}
-	return m.loadOlder(0, append([]string{k.Name}, k.Refs()...)...)
+	return tea.Batch(m.loadCurrent(0), m.loadOlder(0, k.Refs()...))
 }

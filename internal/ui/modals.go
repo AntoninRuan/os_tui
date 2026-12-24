@@ -29,6 +29,9 @@ type pickerScreen struct {
 	want   string
 	// typing is the vim insert mode: keys go to the filter.
 	typing bool
+	// free accepts the typed text when nothing matches it: the list may be
+	// forbidden, or incomplete.
+	free bool
 }
 
 func newPicker(heading string, items func(*Model) ([]choice, string), done func(*Model, []string) tea.Cmd) *pickerScreen {
@@ -61,6 +64,9 @@ func (p *pickerScreen) visible(m *Model) ([]choice, string) {
 	out := slices.DeleteFunc(all, func(c choice) bool {
 		return !matches(strings.ToLower(c.label+" "+c.hint+" "+c.id), terms)
 	})
+	if typed := strings.TrimSpace(p.filter.String()); p.free && len(out) == 0 && typed != "" {
+		out = append(out, choice{id: typed, label: typed, hint: "as typed"})
+	}
 	if i := slices.IndexFunc(out, func(c choice) bool { return c.id == p.want }); p.want != "" && i >= 0 {
 		p.cursor, p.want = i, ""
 	}
@@ -221,8 +227,12 @@ func (s *helpScreen) view(m *Model, w, h int) string {
 	}
 	kind := m.kind()
 	var rows [][2]string
-	for _, a := range kind.Actions {
-		rows = append(rows, [2]string{a.Key, a.Label})
+	for _, a := range m.actions(kind) {
+		key := a.Key
+		if key == "" {
+			key = "a, then choose"
+		}
+		rows = append(rows, [2]string{key, a.Label})
 	}
 	if rows != nil {
 		add(kind.Title+" actions", rows)
@@ -244,7 +254,7 @@ func (s *helpScreen) view(m *Model, w, h int) string {
 		}
 	}
 	rows = nil
-	for _, k := range visibleKinds() {
+	for _, k := range m.shownKinds() {
 		rows = append(rows, [2]string{":" + k.Name, strings.Join(k.Aliases, " ")})
 	}
 	add("Kinds and aliases", rows)
@@ -311,9 +321,9 @@ func enabled(a resource.Action, objs []resource.Object) []resource.Object {
 
 func (m *Model) openActions(k *resource.Kind, objs []resource.Object) tea.Cmd {
 	var items []choice
-	for _, a := range k.Actions {
+	for _, a := range m.actions(k) {
 		if len(enabled(a, objs)) > 0 {
-			items = append(items, choice{id: a.Key, label: a.Label, hint: a.Key})
+			items = append(items, choice{id: a.Label, label: a.Label, hint: a.Key})
 		}
 	}
 	if k.Deletable {
@@ -330,7 +340,7 @@ func (m *Model) openActions(k *resource.Kind, objs []resource.Object) tea.Cmd {
 	m.modals = append(m.modals, newPicker(heading, func(*Model) ([]choice, string) { return slices.Clone(items), "" },
 		func(m *Model, ids []string) tea.Cmd {
 			for _, a := range k.Actions {
-				if a.Key == ids[0] {
+				if a.Label == ids[0] {
 					return m.runAction(k, a, objs)
 				}
 			}
@@ -345,7 +355,7 @@ func (m *Model) runAction(k *resource.Kind, a resource.Action, objs []resource.O
 		m.logErr("%s: not possible in the current state", a.Label)
 		return nil
 	}
-	if (a.Form != nil || a.Output != nil) && len(objs) > 1 {
+	if (a.Form != nil && !a.Batch || a.Output != nil) && len(objs) > 1 {
 		m.logErr("%s: works on one %s at a time", a.Label, k.Name)
 		return nil
 	}
@@ -353,6 +363,9 @@ func (m *Model) runAction(k *resource.Kind, a resource.Action, objs []resource.O
 	if a.Form != nil {
 		if m.refuseReadOnly() {
 			return nil
+		}
+		if len(objs) > 1 {
+			return m.openForm(batchForm(k, a, objs, label))
 		}
 		f := newForm(k, a.Form(objs[0]), nil)
 		f.submit = func(m *Model, v resource.Values) tea.Cmd {
@@ -379,25 +392,74 @@ func (m *Model) runAction(k *resource.Kind, a resource.Action, objs []resource.O
 	return nil
 }
 
+// batchForm asks once for the parameters of an action on several objects.
+func batchForm(k *resource.Kind, a resource.Action, objs []resource.Object, label func(resource.Object) string) *formScreen {
+	form := *a.Form(objs[0])
+	form.Title = strings.ToUpper(a.Label[:1]) + a.Label[1:] + fmt.Sprintf(": %d %s", len(objs), strings.ToLower(k.Title))
+	form.CLI = func(v resource.Values, n resource.Namer) []*resource.Command {
+		var out []*resource.Command
+		for _, o := range objs {
+			out = append(out, a.Form(o).CLI(v, n)...)
+		}
+		return out
+	}
+	f := newForm(k, &form, nil)
+	f.submit = func(m *Model, v resource.Values) tea.Cmd {
+		var tasks []task
+		for _, o := range objs {
+			req, errs, err := a.Form(o).Build(v)
+			if f.errs, f.err = errs, err; len(errs) > 0 || err != nil {
+				f.focusError()
+				return nil
+			}
+			tasks = append(tasks, task{label: label(o), req: req, kind: k})
+		}
+		// Closed at once: sending it again would repeat what succeeded.
+		m.stack = slices.DeleteFunc(m.stack, func(s screen) bool { return s == f })
+		var cmds []tea.Cmd
+		for _, t := range tasks {
+			cmds = append(cmds, m.do(t))
+		}
+		return tea.Batch(cmds...)
+	}
+	return f
+}
+
+func (m *Model) actions(k *resource.Kind) []resource.Action {
+	return slices.DeleteFunc(slices.Clone(k.Actions), func(a resource.Action) bool { return a.Admin && !m.admin() })
+}
+
+func (m *Model) links(k *resource.Kind) []resource.Link {
+	return slices.DeleteFunc(slices.Clone(k.Links), func(l resource.Link) bool {
+		to := resource.ByName(l.Kind)
+		return to.Admin && !m.admin() || m.connected && !m.sess.HasService(to.Service)
+	})
+}
+
 func (m *Model) follow(k *resource.Kind, o resource.Object, l resource.Link) tea.Cmd {
+	if k.Admin && m.admin() && !m.allProjects && resource.ByName(l.Kind).AllProjects != nil {
+		// What a host or a pool holds belongs to any project.
+		m.setAllProjects(true)
+	}
 	return m.push(newList(resource.ByName(l.Kind), &scope{k, o, l}))
 }
 
 func (m *Model) openLinks(k *resource.Kind, o resource.Object) tea.Cmd {
-	if len(k.Links) == 0 {
+	links := m.links(k)
+	if len(links) == 0 {
 		m.logErr("nothing related to %s", strings.ToLower(k.Title))
 		return nil
 	}
-	if len(k.Links) == 1 {
-		return m.follow(k, o, k.Links[0])
+	if len(links) == 1 {
+		return m.follow(k, o, links[0])
 	}
 	var labels, kinds []string
-	for _, l := range k.Links {
+	for _, l := range links {
 		labels = append(labels, l.Label)
 		kinds = append(kinds, l.Kind)
 	}
 	m.modals = append(m.modals, newPicker("Related to "+k.NameOf(o), fixed(labels), func(m *Model, ids []string) tea.Cmd {
-		return m.follow(k, o, k.Links[slices.Index(labels, ids[0])])
+		return m.follow(k, o, links[slices.Index(labels, ids[0])])
 	}))
 	return m.loadOlder(refsMaxAge, kinds...)
 }

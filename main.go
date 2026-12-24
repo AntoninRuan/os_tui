@@ -17,6 +17,7 @@ func main() {
 	flag.StringVar(&opts.Region, "region", "", "region (default: the cloud's one)")
 	flag.BoolVar(&opts.NoCache, "no-cache", false, "do not cache the token in the kernel keyring")
 	flag.BoolVar(&opts.ReadOnly, "readonly", false, "refuse every change")
+	flag.BoolVar(&opts.Admin, "admin", false, "show the admin resources and fields even without the admin role")
 	flag.DurationVar(&opts.Refresh, "refresh", 30*time.Second, "auto-refresh interval, 0 to disable")
 	fake := flag.Bool("demo", false, "use an in-memory fake cloud")
 	flag.Parse()

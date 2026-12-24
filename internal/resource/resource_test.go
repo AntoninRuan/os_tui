@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,8 +20,11 @@ func TestDeclarations(t *testing.T) {
 		for _, l := range k.Links {
 			kinds = append(kinds, l.Kind)
 		}
-		if k.Create != nil {
-			for _, f := range k.Create().Fields {
+		if k.Open != "" && !slices.ContainsFunc(k.Links, func(l Link) bool { return l.Label == k.Open }) {
+			t.Errorf("%s opens an unknown link", k.Name)
+		}
+		if k.Creatable() {
+			for _, f := range formOf(k).Fields {
 				if f.Kind != "" {
 					kinds = append(kinds, f.Kind)
 				}
@@ -115,6 +119,57 @@ func TestQuotaFormat(t *testing.T) {
 	}{{7000, 248 << 10, "6.8 / 248 GiB"}, {328000, 16000000, "320.3 / 15625 GiB"}, {2048, -1, "2 GiB / ∞"}} {
 		if u, l := ram.Format(c.used, c.limit); u+" / "+l != c.want {
 			t.Errorf("got %s / %s, want %s", u, l, c.want)
+		}
+	}
+}
+
+func formOf(k *Kind) *Form {
+	if k.CreateIn != nil {
+		return k.CreateIn(Object{"id": "parent", "name": "parent"})
+	}
+	return k.Create()
+}
+
+func TestActionFormsBuild(t *testing.T) {
+	o := Object{"id": "id", "name": "name", "host": "h", "binary": "b", "uuid": "id",
+		"attachments": []any{body{"server_id": "s", "attachment_id": "a", "id": "v"}}}
+	for _, k := range Kinds {
+		labels := map[string]bool{}
+		for _, a := range k.Actions {
+			if labels[a.Label] {
+				t.Errorf("%s: two actions named %q", k.Name, a.Label)
+			}
+			labels[a.Label] = true
+			if a.Form == nil {
+				if r := a.Request(o); r.Path == "" || r.Method == "" {
+					t.Errorf("%s: %s: no request", k.Name, a.Label)
+				}
+				continue
+			}
+			f, v := a.Form(o), Values{}
+			for _, fd := range f.Fields {
+				switch {
+				case fd.Type == Bool:
+					v[fd.Key] = "true"
+				case len(fd.Options) > 0:
+					v[fd.Key] = fd.Options[0]
+				case fd.Validate != nil && fd.Validate("a=b") == nil:
+					v[fd.Key] = "a=b"
+				case fd.Validate != nil && fd.Validate("10") == nil:
+					v[fd.Key] = "10"
+				default:
+					v[fd.Key] = "x"
+				}
+				if fd.Kind != "" && ByName(fd.Kind) == nil {
+					t.Errorf("%s: unknown kind %s", a.Label, fd.Kind)
+				}
+			}
+			if r, errs, err := f.Build(v); err != nil || len(errs) > 0 || r.Path == "" {
+				t.Errorf("%s: %s: %v %v", k.Name, a.Label, errs, err)
+			}
+			for _, c := range f.Commands(v, func(_, id string) string { return id }) {
+				t.Log(strings.ReplaceAll(c.Render(), "\\\n", ""))
+			}
 		}
 	}
 }

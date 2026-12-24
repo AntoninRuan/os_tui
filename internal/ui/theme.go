@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -73,21 +74,31 @@ const (
 	bad
 )
 
-// healthOf classifies the statuses of every service.
+// healthOf classifies the statuses of every service. An unknown one is idle:
+// a busy one makes the list refresh fast.
 func healthOf(status string) health {
 	s := strings.ToLower(status)
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(s, w) })
+	}
 	switch s {
-	case "active", "available", "in-use":
+	case "active", "available", "in-use", "online", "up", "enabled", "allocated", "success", "completed", "finished", "done",
+		"confirmed", "yes", "alive", "power on":
 		return good
-	case "", "shutoff", "down", "paused", "suspended", "shelved", "shelved_offloaded", "deactivated", "reserved", "maintenance":
+	case "down", "disabled", "paused", "manageable":
 		return idle
-	case "verify_resize", "queued":
-		return idle
+	case "build", "reboot", "hard_reboot", "rebuild", "resize", "revert_resize", "password", "delayed", "booting":
+		return busy
 	}
-	if strings.Contains(s, "error") || s == "killed" || s == "unknown" {
+	switch {
+	case has("error", "fail", "killed", "unknown", "degraded", "dead"):
 		return bad
+	case has("progress", "pending") || strings.HasSuffix(s, "ing") || strings.HasPrefix(s, "backing"):
+		return busy
+	case strings.HasSuffix(s, "_complete"):
+		return good
 	}
-	return busy
+	return idle
 }
 
 func (h health) style() lipgloss.Style {

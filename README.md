@@ -22,18 +22,15 @@ Without `--cloud`, it uses `$OS_CLOUD`, then the `OS_*` variables, then asks.
 
 ## Resources
 
-| | browse | create | delete | actions |
-|---|---|---|---|---|
-| Servers | ✔ | ✔ | ✔ | start, stop, reboot, console log, VNC URL, create an image |
-| Flavors | ✔ | | | |
-| Keypairs | ✔ | import | ✔ | |
-| Networks, subnets, ports | ✔ | ✔ | ✔ | |
-| Routers | ✔ | ✔ | ✔ | add / remove an interface, set the gateway |
-| Floating IPs | ✔ | ✔ | ✔ | associate, disassociate |
-| Security groups and rules | ✔ | ✔ | ✔ | |
-| Volumes | ✔ | ✔ | ✔ | attach, detach, extend |
-| Snapshots | ✔ | ✔ | ✔ | |
-| Images | ✔ | | ✔ | |
+The sidebar only shows the services of the catalog. Admin resources and fields need the `admin` role, or `--admin`
+when your administrator role has another name.
+
+| | resources | create | actions |
+|---|---|---|---|
+| Compute | servers, flavors, keypairs | servers, keypairs | start, stop, reboot, console log, VNC URL, create an image |
+| Network | networks, subnets, ports, routers, floating IPs, security groups and rules | all | router interfaces and gateway, floating IP association |
+| Storage | volumes, snapshots | all | attach, detach, extend |
+| Image | images | | |
 
 ## Authentication
 
@@ -53,6 +50,7 @@ The token is cached in the Linux kernel keyring, in memory only, until it expire
 | page layout: header, sidebar, activity, footer | `internal/ui/view.go` |
 | the table, describe view, forms, dialogs | `internal/ui/{list,text_screen,form,modals}.go` |
 | what the overview counts, and the quotas | `internal/resource/quota.go` |
-| the `openstack` commands shown by the forms | `internal/resource/cli.go` |
+| the `openstack` commands shown by the forms | `internal/resource/cli.go`, or `CLI` next to the form |
 | what `⏎` opens for a resource | its `Open` in `internal/resource/*.go` |
-| the fake cloud | `internal/demo/demo.go` |
+| service types of the catalog | `internal/cloud/services.go` |
+| the fake cloud | `internal/demo/{demo,generic}.go` |

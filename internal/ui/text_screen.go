@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"strings"
@@ -35,10 +36,11 @@ type textScreen struct {
 	hits                []int
 }
 
-func newDescribe(k *resource.Kind, o resource.Object, yaml bool) *textScreen {
+// newDescribe shows an object of the collection key, and follows its changes.
+func newDescribe(k *resource.Kind, o resource.Object, key string, yaml bool) *textScreen {
 	t := &textScreen{heading: k.NameOf(o), kind: k, obj: o, yaml: yaml}
 	t.content = func(m *Model) []string {
-		if cur, ok := m.Lookup(k.Name, k.IDOf(o)); ok {
+		if cur, ok := m.Lookup(key, k.IDOf(o)); ok {
 			t.obj = cur
 		}
 		if t.yaml {
@@ -49,13 +51,23 @@ func newDescribe(k *resource.Kind, o resource.Object, yaml bool) *textScreen {
 	return t
 }
 
-func (m *Model) openDescribe(k *resource.Kind, o resource.Object, yaml bool) tea.Cmd {
-	var related []string
-	for _, l := range k.Links {
-		related = append(related, l.Kind)
+// shows names the kinds a described object depends on.
+func (t *textScreen) shows(m *Model) []string {
+	out := []string{t.kind.Name}
+	for _, l := range m.links(t.kind) {
+		out = append(out, l.Kind)
 	}
-	m.stack = append(m.stack, newDescribe(k, o, yaml))
-	return tea.Batch(m.show(), m.loadOlder(refsMaxAge, related...))
+	return out
+}
+
+func (m *Model) openDescribe(k *resource.Kind, o resource.Object, yaml bool) tea.Cmd {
+	key := k.Name
+	if l := m.list(); l != nil && l.kind == k {
+		key = l.key()
+	}
+	t := newDescribe(k, o, key, yaml)
+	m.stack = append(m.stack, t)
+	return tea.Batch(m.show(), m.loadOlder(refsMaxAge, t.shows(m)...))
 }
 
 func newOutput(heading, text string) *textScreen {
@@ -90,17 +102,22 @@ func describe(m *Model, k *resource.Kind, o resource.Object) []string {
 		}
 		out = append(out, line(c.Title, v))
 	}
-	if len(k.Links) > 0 {
+	if links := m.links(k); len(links) > 0 {
 		out = append(out, "", headStyle.Render("  RELATED")+dimStyle.Render("  (f)"))
-		for _, ln := range k.Links {
-			c := m.coll(ln.Kind)
+		for _, ln := range links {
+			child := resource.ByName(ln.Kind)
+			c := m.coll(child.Key(o))
+			if child.PathOf != nil && c.at.IsZero() {
+				out = append(out, line(ln.Label, dimStyle.Render("press f to list")))
+				continue
+			}
 			if c.at.IsZero() {
 				out = append(out, line(ln.Label, dimStyle.Render("loading…")))
 				continue
 			}
 			var names []string
 			for _, x := range c.items {
-				if ln.Match(o, x) {
+				if ln.Match == nil || ln.Match(o, x) {
 					names = append(names, resource.ByName(ln.Kind).NameOf(x))
 				}
 			}
@@ -117,7 +134,9 @@ func describe(m *Model, k *resource.Kind, o resource.Object) []string {
 var yamlKey = regexp.MustCompile(`^(\s*(?:- )*)([^\s'"][^\s]*|"[^"]*"|'[^']*'):( .*)?$`)
 
 func yamlLines(o resource.Object) []string {
-	data, err := yaml.Marshal(numbers(map[string]any(o)))
+	shown := maps.Clone(o)
+	delete(shown, resource.CollectionPath)
+	data, err := yaml.Marshal(numbers(map[string]any(shown)))
 	if err != nil {
 		return []string{badStyle.Render(err.Error())}
 	}

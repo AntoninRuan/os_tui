@@ -128,6 +128,7 @@ func (s *Session) Project() string {
 	return s.field("project", "id")
 }
 func (s *Session) ProjectID() string  { return s.field("project", "id") }
+func (s *Session) UserID() string     { return s.field("user", "id") }
 func (s *Session) User() string       { return s.field("user", "name") }
 func (s *Session) Expires() time.Time { return s.current().Expires }
 func (s *Session) Cached() bool       { return s.current().Cached }
@@ -165,6 +166,9 @@ func nextLink(page map[string]any, key string) string {
 	if n, ok := page["next"].(string); ok {
 		return n
 	}
+	if l, ok := page["links"].(map[string]any); ok {
+		return str(l["next"])
+	}
 	links, _ := page[key+"_links"].([]any)
 	for _, l := range links {
 		if m, _ := l.(map[string]any); m["rel"] == "next" {
@@ -174,20 +178,27 @@ func nextLink(page map[string]any, key string) string {
 	return ""
 }
 
-// Call sends a JSON request, authenticating again once if the token is refused.
+// Call sends a JSON request, or uploads an *os.File, authenticating again once
+// if the token is refused. {user} and {project} in the path are replaced.
 func (s *Session) Call(ctx context.Context, method, svc, path string, q url.Values, body any) (map[string]any, error) {
 	used := s.current()
 	base, err := s.Endpoint(svc)
 	if err != nil {
 		return nil, err
 	}
-	u := base + path
+	u := base + strings.NewReplacer("{user}", s.UserID(), "{project}", s.ProjectID()).Replace(path)
 	if e := q.Encode(); e != "" {
 		u += "?" + e
 	}
 	out, _, err := s.send(ctx, method, u, body, headers(svc, used))
 	var he *HTTPError
 	if errors.As(err, &he) && he.Status == http.StatusUnauthorized {
+		if f, ok := body.(*os.File); ok {
+			// The transport closed it.
+			if body, err = os.Open(f.Name()); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.reauth(ctx, used.ID); err != nil {
 			return nil, err
 		}
@@ -202,16 +213,24 @@ func headers(svc string, t token) map[string]string {
 		h[k] = v
 	}
 	h["X-Auth-Token"] = t.ID
-	switch svc {
-	case "compute", "volume":
-		h["OpenStack-API-Version"] = svc + " latest"
+	for k, v := range services[svc].headers {
+		h[k] = v
 	}
 	return h
 }
 
 func (s *Session) send(ctx context.Context, method, u string, body any, hdr map[string]string) (map[string]any, http.Header, error) {
 	var rd io.Reader
-	if body != nil {
+	client, contentType := s.http, "application/json"
+	if f, ok := body.(*os.File); ok {
+		// An upload may last: no timeout.
+		c := *s.http
+		c.Timeout = 0
+		rd, client, contentType = f, &c, "application/octet-stream"
+	} else if body != nil {
+		if _, ok := body.([]map[string]any); ok {
+			contentType = "application/openstack-images-v2.1-json-patch"
+		}
 		data, err := json.Marshal(body)
 		if err != nil {
 			return nil, nil, err
@@ -225,12 +244,12 @@ func (s *Session) send(ctx context.Context, method, u string, body any, hdr map[
 	req.Header.Set("User-Agent", "ostui")
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
-	resp, err := s.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -243,26 +262,40 @@ func (s *Session) send(ctx context.Context, method, u string, body any, hdr map[
 		return nil, nil, &HTTPError{Status: resp.StatusCode, Message: errorMessage(data),
 			RequestID: resp.Header.Get("X-Openstack-Request-Id")}
 	}
-	out := map[string]any{}
+	var v any
 	if len(bytes.TrimSpace(data)) > 0 && strings.Contains(resp.Header.Get("Content-Type"), "json") {
 		d := json.NewDecoder(bytes.NewReader(data))
 		d.UseNumber()
-		if err := d.Decode(&out); err != nil {
+		if err := d.Decode(&v); err != nil {
 			return nil, nil, fmt.Errorf("%s %s: %w", method, req.URL.Path, err)
 		}
 	}
-	return out, resp.Header, nil
+	switch v := v.(type) {
+	case map[string]any:
+		return v, resp.Header, nil
+	case []any:
+		// Swift lists are bare arrays.
+		return map[string]any{"": v}, resp.Header, nil
+	}
+	return map[string]any{}, resp.Header, nil
 }
 
 var tags = regexp.MustCompile(`<[^>]*>`)
 
-// errorMessage finds the message in {"message"}, {"<fault>": {"message"}} or
-// HTML error bodies.
+// errorMessage finds the message in the error bodies of the services: at the
+// root, in {"errors": [{}]} or {"<fault>": {}}, or in HTML.
 func errorMessage(data []byte) string {
 	var m map[string]any
 	if json.Unmarshal(data, &m) == nil {
-		if msg, ok := m["message"].(string); ok {
-			return oneLine(msg)
+		if errs, ok := m["errors"].([]any); ok && len(errs) > 0 {
+			if e, ok := errs[0].(map[string]any); ok {
+				m = e
+			}
+		}
+		for _, k := range []string{"message", "detail", "description", "faultstring", "explanation"} {
+			if msg, ok := m[k].(string); ok && msg != "" {
+				return oneLine(msg)
+			}
 		}
 		for _, v := range m {
 			if f, ok := v.(map[string]any); ok && str(f["message"]) != "" {
@@ -281,18 +314,11 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(tags.ReplaceAllString(s, " ")), " ")
 }
 
-var serviceTypes = map[string][]string{
-	"compute": {"compute"},
-	"network": {"network"},
-	"image":   {"image"},
-	"volume":  {"volumev3", "block-storage", "block-store", "volume"},
-}
-
 // eachEndpoint walks the catalog endpoints of a service on the configured
 // interface, until f returns false.
 func (s *Session) eachEndpoint(svc string, f func(region, url string) bool) {
 	catalog, _ := s.current().Body["catalog"].([]any)
-	for _, typ := range serviceTypes[svc] {
+	for _, typ := range services[svc].types {
 		for _, e := range catalog {
 			entry, _ := e.(map[string]any)
 			if entry["type"] != typ {
@@ -333,16 +359,6 @@ func (s *Session) Regions() []string {
 	return out
 }
 
-var versioned = map[string]struct {
-	re     *regexp.Regexp
-	suffix string
-}{
-	"compute": {regexp.MustCompile(`/v2(\.1)?(/[^/]+)?$`), "/v2.1"},
-	"network": {regexp.MustCompile(`/v2\.0$`), "/v2.0"},
-	"image":   {regexp.MustCompile(`/v2(\.\d+)?$`), "/v2"},
-	"volume":  {regexp.MustCompile(`/v3(/[^/]+)?$`), "/v3"},
-}
-
 // Endpoint returns the versioned base URL of a service in the current region.
 func (s *Session) Endpoint(svc string) (string, error) {
 	u := s.Cfg.Endpoints[svc]
@@ -362,7 +378,7 @@ func (s *Session) Endpoint(svc string) (string, error) {
 		return "", fmt.Errorf("no %s %s endpoint%s", s.Cfg.Interface, svc, where)
 	}
 	u = strings.TrimRight(u, "/")
-	if v := versioned[svc]; !v.re.MatchString(u) {
+	if v := services[svc]; !v.version.MatchString(u) {
 		u += v.suffix
 	}
 	return u, nil

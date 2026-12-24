@@ -27,6 +27,8 @@ type Server struct {
 	Delay time.Duration
 	// Writes records the mutating calls.
 	Writes []string
+	// Roles are those of the token.
+	Roles []m
 }
 
 type collection struct {
@@ -57,7 +59,7 @@ func newID() string {
 }
 
 func Start() *Server {
-	s := &Server{items: map[string][]m{}, Delay: 5 * time.Second}
+	s := &Server{items: map[string][]m{}, Delay: 5 * time.Second, Roles: []m{{"name": "admin"}}}
 	s.seed()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
@@ -117,7 +119,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		json.NewDecoder(r.Body).Decode(&in)
 	}
-	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")[2:]
+	all := strings.Split(strings.Trim(r.URL.EscapedPath(), "/"), "/")
+	parts := all[2:]
+	if len(parts) == 0 {
+		parts = []string{""}
+	}
 	if r.Method != "GET" {
 		s.Writes = append(s.Writes, r.Method+" /"+strings.Join(parts, "/"))
 	}
@@ -131,8 +137,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, ok := collections[parts[0]]
-	if !ok {
-		fail(w, 404, "The resource could not be found.")
+	if core := slices.Contains([]string{"compute", "network", "image", "volumev3"}, all[0]); !ok || !core {
+		s.generic(w, r, all[0], "/"+strings.Join(parts, "/"), in)
 		return
 	}
 	coll := parts[0]
@@ -141,8 +147,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.list(w, coll, c)
 	case r.Method == "POST" && len(parts) == 1:
 		body, _ := in[c.item].(m)
+		if coll == "images" {
+			body = in
+			defaults(body, m{"status": "active", "size": 1 << 30, "created_at": time.Now().UTC().Format(time.RFC3339)})
+		}
 		if msg := s.create(coll, body); msg != "" {
 			fail(w, 400, "%s", msg)
+			return
+		}
+		if coll == "images" {
+			reply(w, 201, body)
 			return
 		}
 		reply(w, 201, m{c.item: body})
@@ -187,18 +201,19 @@ func (s *Server) quotas() m {
 }
 
 func (s *Server) token(w http.ResponseWriter) {
-	var catalog []m
-	for _, svc := range [][2]string{{"compute", "/v2.1"}, {"network", ""}, {"image", ""}, {"volumev3", "/v3"}} {
+	var entries []m
+	for _, svc := range catalog() {
 		var eps []m
 		for _, region := range []string{"DEMO1", "DEMO2"} {
 			eps = append(eps, m{"interface": "public", "region_id": region, "url": s.URL + "/" + svc[0] + svc[1]})
 		}
-		catalog = append(catalog, m{"type": svc[0], "endpoints": eps})
+		entries = append(entries, m{"type": svc[0], "endpoints": eps})
 	}
 	w.Header().Set("X-Subject-Token", "demo-token")
 	reply(w, 201, m{"token": m{
 		"expires_at": time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339),
-		"user":       m{"name": "demo"}, "project": m{"id": "demo", "name": "demo"}, "catalog": catalog,
+		"user":       m{"id": "demo", "name": "demo"}, "project": m{"id": "demo", "name": "demo"}, "catalog": entries,
+		"roles": s.Roles,
 	}})
 }
 
