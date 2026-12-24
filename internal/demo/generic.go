@@ -167,10 +167,14 @@ func (s *Server) seedGeneric() {
 		},
 		"compute/os-aggregates":    {{"id": 1, "name": "general", "availability_zone": "az-a", "hosts": []any{"cmp-1", "cmp-2"}, "metadata": m{"ssd": "true"}}},
 		"compute/os-server-groups": {{"id": newID(), "name": "web", "policy": "anti-affinity", "members": []any{id("servers", 0), id("servers", 1)}}},
-		"identity/domains":         {{"id": "default", "name": "Default", "enabled": true}},
-		"identity/projects":        {project("demo", "demo"), project("p-ops", "ops")},
-		"identity/users":           {{"id": "demo", "name": "demo", "domain_id": "default", "enabled": true}},
-		"identity/roles":           {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
+		"network/agents": {
+			{"id": newID(), "host": "net-1", "agent_type": "L3 agent", "alive": true, "admin_state_up": true, "binary": "neutron-l3-agent"},
+			{"id": newID(), "host": "net-2", "agent_type": "DHCP agent", "alive": false, "admin_state_up": true, "binary": "neutron-dhcp-agent"},
+		},
+		"identity/domains":  {{"id": "default", "name": "Default", "enabled": true}},
+		"identity/projects": {project("demo", "demo"), project("p-ops", "ops")},
+		"identity/users":    {{"id": "demo", "name": "demo", "domain_id": "default", "enabled": true}},
+		"identity/roles":    {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
 		"identity/role_assignments": {{"role": m{"id": "r-admin", "name": "admin"}, "user": m{"id": "demo", "name": "demo"},
 			"scope": m{"project": m{"id": "demo", "name": "demo"}}}},
 	} {

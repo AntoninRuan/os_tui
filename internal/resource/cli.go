@@ -139,7 +139,7 @@ func keypairCLI(v Values, _ Namer) []*Command {
 	return []*Command{command("keypair create", v["name"]).opt("--public-key", v["file"])}
 }
 
-func subnetCommand(v Values, name, network string) *Command {
+func subnetCommand(v Values, n Namer, name, network string) *Command {
 	c := command("subnet create", name).opt("--network", network, "--subnet-range", v["cidr"])
 	if strings.Contains(v["cidr"], ":") {
 		c.opt("--ip-version", "6")
@@ -152,22 +152,22 @@ func subnetCommand(v Values, name, network string) *Command {
 		a, z, _ := strings.Cut(p, "-")
 		c.opt("--allocation-pool", "start="+strings.TrimSpace(a)+",end="+strings.TrimSpace(z))
 	}
-	return c
+	return c.opt("--project", n("project", v["project"]))
 }
 
-func networkCLI(v Values, _ Namer) []*Command {
+func networkCLI(v Values, n Namer) []*Command {
 	out := []*Command{command("network create", v["name"]).
 		opt("--mtu", v["mtu"], "--provider-network-type", v["provider"], "--provider-physical-network", v["physical"],
 			"--provider-segment", v["segment"]).
-		flag("--external", v.Bool("external")).flag("--share", v.Bool("shared"))}
+		flag("--external", v.Bool("external")).flag("--share", v.Bool("shared")).opt("--project", n("project", v["project"]))}
 	if v["cidr"] != "" {
-		out = append(out, subnetCommand(v, v["name"]+"-subnet", v["name"]))
+		out = append(out, subnetCommand(v, n, v["name"]+"-subnet", v["name"]))
 	}
 	return out
 }
 
 func subnetCLI(v Values, n Namer) []*Command {
-	return []*Command{subnetCommand(v, v["name"], n("network", v["network"]))}
+	return []*Command{subnetCommand(v, n, v["name"], n("network", v["network"]))}
 }
 
 func portCLI(v Values, n Namer) []*Command {
@@ -178,11 +178,14 @@ func portCLI(v Values, n Namer) []*Command {
 	for _, id := range v.List("groups") {
 		c.opt("--security-group", n("secgroup", id))
 	}
+	c.opt("--host", v["host"], "--device-owner", v["device"], "--project", n("project", v["project"]))
 	return []*Command{c}
 }
 
 func routerCLI(v Values, n Namer) []*Command {
-	return []*Command{command("router create", v["name"]).opt("--external-gateway", n("network", v["gateway"]))}
+	return []*Command{command("router create", v["name"]).opt("--external-gateway", n("network", v["gateway"])).
+		flag("--distributed", v["distributed"] == "true").flag("--centralized", v["distributed"] == "false").
+		flag("--ha", v["ha"] == "true").flag("--no-ha", v["ha"] == "false").opt("--project", n("project", v["project"]))}
 }
 
 func routerGatewayCLI(o Object) func(Values, Namer) []*Command {
@@ -197,11 +200,12 @@ func routerGatewayCLI(o Object) func(Values, Namer) []*Command {
 
 func floatingCLI(v Values, n Namer) []*Command {
 	return []*Command{command("floating ip create", n("network", v["network"])).
-		opt("--port", n("port", v["port"]), "--description", v["description"])}
+		opt("--port", n("port", v["port"]), "--floating-ip-address", v["address"], "--project", n("project", v["project"]),
+			"--description", v["description"])}
 }
 
-func secgroupCLI(v Values, _ Namer) []*Command {
-	return []*Command{command("security group create", v["name"]).opt("--description", v["description"])}
+func secgroupCLI(v Values, n Namer) []*Command {
+	return []*Command{command("security group create", v["name"]).opt("--description", v["description"], "--project", n("project", v["project"]))}
 }
 
 func secruleCLI(v Values, n Namer) []*Command {

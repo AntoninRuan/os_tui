@@ -396,6 +396,22 @@ func TestSecretIsShownOnce(t *testing.T) {
 	d.sees("App credentials (1)")
 }
 
+func TestPickerAcceptsTypedValues(t *testing.T) {
+	d := start(t, false)
+	d.open("network")
+	d.keys("n")
+	d.typed("lab")
+	f := d.m.top().(*formScreen)
+	f.cursor = slices.IndexFunc(f.fields(), func(fd resource.Field) bool { return fd.Key == "project" })
+	d.keys("enter", "/")
+	d.typed("abc123")
+	d.sees("as typed")
+	d.keys("enter")
+	if got := f.values()["project"]; got != "abc123" {
+		t.Fatalf("project: %q", got)
+	}
+}
+
 func TestEmptyAHost(t *testing.T) {
 	d := start(t, false)
 	d.open("hypervisor")

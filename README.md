@@ -29,7 +29,8 @@ when your administrator role has another name.
 |---|---|---|---|
 | Compute | servers, flavors, keypairs, server groups | all | start, stop, reboot, console log, VNC URL, create an image |
 | Compute (admin) | hypervisors, aggregates, compute services, migrations | aggregates | enable / disable a service, hosts of an aggregate |
-| Network | networks, subnets, ports, routers, floating IPs, security groups and rules | all | router interfaces and gateway, floating IP association |
+| Network | networks, subnets, ports, routers, floating IPs, port forwardings, security groups and rules, trunks, subnet pools, address scopes and groups, QoS, RBAC | all | router interfaces and gateway, floating IP association, bandwidth limits |
+| Network (admin) | agents, segments | | enable / disable an agent |
 | Storage | volumes, snapshots | all | attach, detach, extend |
 | Image | images | | |
 | Identity | projects, application credentials | all | |
@@ -46,6 +47,7 @@ These are only shown with the `admin` role or `--admin`; the ones without a key 
 | Servers | live migrate (`m`), cold migrate, evacuate, reset the state, force delete; HOST column |
 | Compute services | enable, disable, force down, delete; abort or force a live migration from `:migration` |
 | Flavors | properties, access of the projects |
+| Network | host of a port, external / shared networks, routers and networks of an agent, agents of a router or network |
 | Projects | show and set the compute, volume and network quotas |
 | Identity | enable / disable a project, user or domain; password of a user; members of a group; services, endpoints, regions |
 
