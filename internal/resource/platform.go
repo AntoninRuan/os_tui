@@ -197,23 +197,6 @@ func platformKinds() []*Kind {
 			},
 		},
 		{
-			Name: "cluster", Title: "Clusters", Aliases: []string{"magnum", "k8s"}, Group: "Containers",
-			Service: "container-infra", Path: "/clusters", ListKey: "clusters", IDKey: "uuid",
-			Columns: []Column{
-				nameOf("cluster"), status("status"), attr("MASTERS", "master_count"), attr("NODES", "node_count"),
-				ref("TEMPLATE", "cluster_template_id", "clustertemplate"), attr("KEYPAIR", "keypair"),
-			},
-			Links:     []Link{{Label: "Stack", Kind: "stack", Match: sameID("stack_id", "id")}},
-			Deletable: true,
-		},
-		{
-			Name: "clustertemplate", Title: "Cluster templates", Group: "Containers",
-			Service: "container-infra", Path: "/clustertemplates", ListKey: "clustertemplates", IDKey: "uuid",
-			Columns:   []Column{nameOf("clustertemplate"), attr("COE", "coe"), attr("IMAGE", "image_id"), yesNo("PUBLIC", "public")},
-			Links:     []Link{{Label: "Clusters", Kind: "cluster", Match: sameID("uuid", "cluster_template_id")}},
-			Deletable: true,
-		},
-		{
 			Name: "secret", Title: "Secrets", Aliases: []string{"barbican"}, Group: "Key manager",
 			Service: "key-manager", Path: "/secrets", ListKey: "secrets", ID: lastSegment("secret_ref"),
 			Query: map[string][]string{"limit": {"100"}},

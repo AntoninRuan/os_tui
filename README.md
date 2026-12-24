@@ -40,7 +40,6 @@ when your administrator role has another name.
 | Shares | shares, snapshots, share networks | all | |
 | DNS | zones, records | all | |
 | Orchestration | stacks and their resources | stacks | |
-| Containers | clusters, cluster templates | | |
 | Key manager | secrets, secret containers: metadata only, never the payload | | |
 | Bare metal (admin) | nodes, ports | | power on / off |
 | Placement (admin) | resource providers | | |
