@@ -1,0 +1,339 @@
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"ostui/internal/cloud"
+	"ostui/internal/demo"
+	"ostui/internal/resource"
+)
+
+type driver struct {
+	t *testing.T
+	m *Model
+	s *demo.Server
+}
+
+func start(t *testing.T, readOnly bool) *driver {
+	s := demo.Start()
+	s.Delay = 0
+	t.Cleanup(s.Close)
+	d := &driver{t, New(Options{
+		Cloud: "demo", NoCache: true, ReadOnly: readOnly, Refresh: time.Minute,
+		Clouds: func() ([]string, error) { return []string{"demo"}, nil },
+		Load:   func(_, r string) (*cloud.Config, error) { return s.Config(r), nil },
+	}), s}
+	d.m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	d.run(d.m.connect("demo", ""))
+	return d
+}
+
+// run executes a command and everything that follows from it.
+func (d *driver) run(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			d.run(c)
+		}
+	default:
+		_, next := d.m.Update(msg)
+		d.run(next)
+	}
+}
+
+func (d *driver) keys(keys ...string) {
+	special := map[string]tea.KeyType{"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "ctrl+s": tea.KeyCtrlS,
+		"ctrl+u": tea.KeyCtrlU, "ctrl+d": tea.KeyCtrlD, "ctrl+p": tea.KeyCtrlP, "up": tea.KeyUp, "down": tea.KeyDown, "shift+tab": tea.KeyShiftTab}
+	for _, k := range keys {
+		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		if t, ok := special[k]; ok {
+			msg = tea.KeyMsg{Type: t}
+		}
+		_, cmd := d.m.Update(msg)
+		d.run(cmd)
+	}
+}
+
+func (d *driver) typed(s string) {
+	for _, r := range s {
+		d.keys(string(r))
+	}
+}
+
+func (d *driver) sees(want ...string) {
+	d.t.Helper()
+	v := d.m.View()
+	for _, w := range want {
+		if !strings.Contains(v, w) {
+			d.t.Fatalf("%q not on screen:\n%s", w, v)
+		}
+	}
+}
+
+func (d *driver) object(kind, name string) resource.Object {
+	d.t.Helper()
+	k := resource.ByName(kind)
+	for _, o := range d.m.coll(kind).items {
+		if k.NameOf(o) == name {
+			return o
+		}
+	}
+	d.t.Fatalf("no %s %q", kind, name)
+	return nil
+}
+
+func TestCreateNetworkWithSubnetThenDelete(t *testing.T) {
+	d := start(t, false)
+	d.typed(":net")
+	d.keys("enter", "n")
+	d.typed("lab")
+	d.keys("shift+tab")
+	d.typed("10.9.0.5/24")
+	d.keys("ctrl+s")
+	d.sees("did you mean 10.9.0.0/24?")
+	d.keys("ctrl+u")
+	d.typed("10.9.0.0/24")
+	d.keys("ctrl+s")
+	d.sees("Networks (4)", "10.9.0.0/24")
+	if got := d.m.list().cursorID; got != d.object("network", "lab").Str("id") {
+		t.Fatalf("cursor on %s, not on the new network", got)
+	}
+	d.keys("x")
+	d.sees("Delete this network?")
+	d.keys("n")
+	if len(d.s.Writes) != 2 {
+		t.Fatalf("writes: %v", d.s.Writes)
+	}
+	d.keys("x", "y")
+	d.sees("Networks (3)")
+}
+
+func TestCreateSubnetFromItsNetwork(t *testing.T) {
+	d := start(t, false)
+	d.typed(":network lab")
+	d.keys("enter", "esc")
+	d.typed(":net backend")
+	d.keys("enter", "l", "n")
+	d.typed("extra")
+	d.keys("tab", "tab")
+	d.typed("fd00:20::/64")
+	d.keys("ctrl+s")
+	d.sees("backend › Subnets", "extra", "fd00:20::/64")
+	o := d.object("subnet", "extra")
+	if o.Str("ip_version") != "6" || o.Str("network_id") != d.object("network", "backend").Str("id") {
+		t.Fatalf("subnet: %v", o)
+	}
+}
+
+func TestCreateServerKeepsNetworkOrder(t *testing.T) {
+	d := start(t, false)
+	d.typed(":server")
+	d.keys("enter", "n")
+	d.typed("web-9")
+	d.keys("tab", "enter", "enter", "tab", "enter", "enter", "tab", "enter", "down", "down", " ", "up", "up", " ", "enter", "ctrl+s")
+	d.sees("Servers (7)", "web-9")
+	var got []string
+	for _, n := range d.object("server", "web-9").Objects("networks") {
+		got = append(got, resource.Name(d.m, "network", n.Str("uuid")))
+	}
+	if !slices.Equal(got, []string{"frontend", "backend"}) {
+		t.Fatalf("networks: %v", got)
+	}
+}
+
+func TestBatchAndErrors(t *testing.T) {
+	d := start(t, false)
+	d.typed(":server")
+	d.keys("enter", " ", " ", "x", "y", "r")
+	d.sees("Servers (4)")
+	d.typed(":net frontend")
+	d.keys("enter", "x", "y")
+	d.sees("still in use on the network", "Networks (1)")
+}
+
+func TestReadOnlyNeverWrites(t *testing.T) {
+	d := start(t, true)
+	for range visibleKinds() {
+		d.keys("tab", "n", "x", "y")
+		for _, a := range d.m.list().kind.Actions {
+			d.keys(a.Key, "y", "esc", "esc")
+		}
+	}
+	for _, w := range d.s.Writes {
+		if !strings.HasSuffix(w, "/action") && !strings.HasSuffix(w, "/remote-consoles") {
+			t.Fatalf("writes: %v", d.s.Writes)
+		}
+	}
+	for _, o := range d.m.coll("server").items {
+		if o.Str("OS-EXT-STS:task_state") != "" {
+			t.Fatalf("server changed: %v", o)
+		}
+	}
+}
+
+func TestEveryScreenFitsTheTerminal(t *testing.T) {
+	for _, size := range [][2]int{{200, 50}, {100, 24}, {60, 15}, {40, 10}} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			t.Parallel()
+			d := start(t, false)
+			d.m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			check := func(what string) {
+				t.Helper()
+				lines := strings.Split(d.m.View(), "\n")
+				if len(lines) > size[1] {
+					t.Errorf("%s: %d lines", what, len(lines))
+				}
+				for _, l := range lines {
+					if lipgloss.Width(l) > size[0] {
+						t.Errorf("%s: line of %d cells", what, lipgloss.Width(l))
+						return
+					}
+				}
+			}
+			for _, k := range append(visibleKinds(), overviewKind) {
+				d.run(d.m.goTo(k))
+				check(k.Name)
+				for _, key := range []string{"enter", "d", "a", "?", "n", "f"} {
+					d.keys(key)
+					check(k.Name + " " + key)
+					for len(d.m.modals) > 0 {
+						d.keys("esc")
+					}
+					d.run(d.m.goTo(k))
+				}
+			}
+		})
+	}
+}
+
+func TestKeysDoNotCollide(t *testing.T) {
+	bound := map[keyContext]map[string]bool{}
+	for _, s := range keymap {
+		if bound[s.ctx] == nil {
+			bound[s.ctx] = map[string]bool{}
+		}
+		for _, b := range s.bindings {
+			for _, k := range b.keys {
+				if bound[s.ctx][k] {
+					t.Errorf("%s bound twice in %q", k, s.title)
+				}
+				bound[s.ctx][k] = true
+			}
+		}
+	}
+	for _, c := range []keyContext{ctxList, ctxText, ctxOverview} {
+		for k := range bound[c] {
+			if bound[ctxGlobal][k] {
+				t.Errorf("%s hides a global key", k)
+			}
+		}
+	}
+	for _, k := range resource.Kinds {
+		for _, a := range k.Actions {
+			if bound[ctxList][a.Key] || bound[ctxGlobal][a.Key] {
+				t.Errorf("%s: key %s of %q is already bound", k.Name, a.Key, a.Label)
+			}
+		}
+	}
+}
+
+func TestPasteDoesNotTriggerBindings(t *testing.T) {
+	d := start(t, false)
+	d.m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x"), Paste: true})
+	if len(d.m.modals) != 0 {
+		t.Fatal("a paste opened a dialog")
+	}
+}
+
+func TestVimNavigation(t *testing.T) {
+	d := start(t, false)
+	d.typed(":server")
+	d.keys("enter")
+	at := func(want int) {
+		t.Helper()
+		if got := d.m.list().cursor; got != want {
+			t.Fatalf("cursor on %d, want %d", got, want)
+		}
+	}
+	d.keys("j", "j", "k")
+	at(1)
+	d.keys("G")
+	at(5)
+	d.keys("g", "g")
+	at(0)
+	d.keys("ctrl+d")
+	at(5)
+	if len(d.m.modals) != 0 {
+		t.Fatal("ctrl+d still deletes")
+	}
+	d.keys("M")
+	at(2)
+	d.keys("H", "h", "j", "j", "l")
+	if d.m.kind().Name != "keypair" || d.m.sidebarFocus {
+		t.Fatalf("on %s", d.m.kind().Name)
+	}
+}
+
+func TestFormModes(t *testing.T) {
+	d := start(t, false)
+	d.typed(":net")
+	d.keys("enter", "n")
+	d.typed("jk")
+	d.keys("esc", "j", "k", "j", "i")
+	d.typed("9000")
+	f := d.m.top().(*formScreen)
+	if v := f.values(); v["name"] != "jk" || v["mtu"] != "9000" {
+		t.Fatalf("values: %v", v)
+	}
+	d.keys("esc", "esc")
+	d.sees("Discard this form?")
+	d.keys("y")
+	if len(d.m.stack) != 1 {
+		t.Fatal("form still open")
+	}
+}
+
+func TestOpenShowsChildren(t *testing.T) {
+	d := start(t, false)
+	d.typed(":net backend")
+	d.keys("enter", "enter")
+	d.sees("backend › Subnets", "backend-v4")
+	d.keys("h", "d")
+	d.sees("RELATED", "ATTRIBUTES")
+	d.keys("h")
+	d.sees("Networks (1)")
+}
+
+func TestOverview(t *testing.T) {
+	d := start(t, false)
+	d.sees("DEMO1", "RESOURCES", "● 4 ACTIVE", "IN ERROR", "No valid host", "Instances", "6 / 20", "54 / 80 GiB", "∞")
+	d.keys("G", "enter")
+	d.sees("Servers › db-2")
+	d.typed(":ov")
+	d.keys("enter", "enter")
+	d.sees("Servers (6)")
+}
+
+func TestCLIPreview(t *testing.T) {
+	d := start(t, false)
+	d.typed(":net")
+	d.keys("enter", "n")
+	d.typed("my lab")
+	d.keys("shift+tab")
+	d.typed("10.9.0.0/24")
+	d.keys("ctrl+p")
+	d.sees("openstack --os-cloud demo --os-region-name DEMO1 subnet create", "'my lab-subnet'", "--subnet-range 10.9.0.0/24")
+	if len(d.s.Writes) != 0 {
+		t.Fatal("the preview wrote something")
+	}
+}
