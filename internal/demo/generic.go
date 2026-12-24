@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"ostui/internal/cloud"
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/cloud"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 // catalog returns the services, as type and path of the versioned endpoint.

@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"ostui/internal/cloud"
-	"ostui/internal/demo"
-	"ostui/internal/ui"
+	"github.com/AntoninRuan/os_tui/internal/cloud"
+	"github.com/AntoninRuan/os_tui/internal/demo"
+	"github.com/AntoninRuan/os_tui/internal/ui"
 )
 
 func main() {

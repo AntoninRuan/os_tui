@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"gopkg.in/yaml.v3"
 
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 // textScreen shows scrollable text: a described object, an action's output or

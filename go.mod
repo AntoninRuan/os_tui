@@ -1,4 +1,4 @@
-module ostui
+module github.com/AntoninRuan/os_tui
 
 go 1.25.0
 

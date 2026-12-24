@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 // scope restricts a list to the objects linked to a parent.

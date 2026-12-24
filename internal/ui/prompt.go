@@ -6,7 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 // prompt is the ":" command line.

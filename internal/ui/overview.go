@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 // overviewKind stands for the region overview where a kind is expected.

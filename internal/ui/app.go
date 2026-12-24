@@ -14,8 +14,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"ostui/internal/cloud"
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/cloud"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 type Options struct {

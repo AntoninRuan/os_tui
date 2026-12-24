@@ -7,7 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 func (m *Model) sidebarVisible() bool { return !m.sidebarHidden && m.w >= minWidthSidebar }

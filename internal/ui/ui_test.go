@@ -12,9 +12,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"ostui/internal/cloud"
-	"ostui/internal/demo"
-	"ostui/internal/resource"
+	"github.com/AntoninRuan/os_tui/internal/cloud"
+	"github.com/AntoninRuan/os_tui/internal/demo"
+	"github.com/AntoninRuan/os_tui/internal/resource"
 )
 
 type driver struct {

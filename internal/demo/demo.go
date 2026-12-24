@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"ostui/internal/cloud"
+	"github.com/AntoninRuan/os_tui/internal/cloud"
 )
 
 type m = map[string]any
