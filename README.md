@@ -27,7 +27,8 @@ when your administrator role has another name.
 
 | | resources | create | actions |
 |---|---|---|---|
-| Compute | servers, flavors, keypairs | servers, keypairs | start, stop, reboot, console log, VNC URL, create an image |
+| Compute | servers, flavors, keypairs, server groups | all | start, stop, reboot, console log, VNC URL, create an image |
+| Compute (admin) | hypervisors, aggregates, compute services, migrations | aggregates | enable / disable a service, hosts of an aggregate |
 | Network | networks, subnets, ports, routers, floating IPs, security groups and rules | all | router interfaces and gateway, floating IP association |
 | Storage | volumes, snapshots | all | attach, detach, extend |
 | Image | images | | |
@@ -40,8 +41,13 @@ These are only shown with the `admin` role or `--admin`; the ones without a key 
 
 | | |
 |---|---|
+| Servers | live migrate (`m`), cold migrate, evacuate, reset the state, force delete; HOST column |
+| Compute services | enable, disable, force down, delete; abort or force a live migration from `:migration` |
+| Flavors | properties, access of the projects |
 | Projects | show and set the compute, volume and network quotas |
 | Identity | enable / disable a project, user or domain; password of a user; members of a group; services, endpoints, regions |
+
+To empty a host: `:hv`, `⏎` on the host for its servers in every project, `ctrl+a` to mark them, `m` to live migrate them.
 
 ## Authentication
 

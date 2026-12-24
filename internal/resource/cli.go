@@ -9,8 +9,10 @@ import (
 // Command is the openstack CLI equivalent of a form.
 type Command struct {
 	verb string
-	opts []string
-	args []string
+	// compute is the microversion to ask for: the CLI defaults to 2.1.
+	compute string
+	opts    []string
+	args    []string
 }
 
 // Namer gives what designates an object on the command line: its name when it
@@ -41,6 +43,9 @@ func (c *Command) Render(global ...string) string {
 	head := "openstack"
 	for _, g := range global {
 		head += " " + quote(g)
+	}
+	if c.compute != "" {
+		head += " --os-compute-api-version " + c.compute
 	}
 	parts := append([]string{head + " " + c.verb}, c.opts...)
 	var args []string

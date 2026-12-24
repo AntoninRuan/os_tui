@@ -329,6 +329,13 @@ func (s *Server) create(coll string, o m) string {
 		if z := o["availability_zone"]; z != nil {
 			o["OS-EXT-AZ:availability_zone"] = z
 		}
+		host := "cmp-1"
+		for _, h := range s.items["compute/os-services"] {
+			if o["host"] == h["host"] {
+				host = fmt.Sprint(o["host"])
+			}
+		}
+		placeOn(o, host)
 		if f := s.find("flavors", o["flavorRef"].(string)); f != nil {
 			o["flavor"] = m{"original_name": f["name"], "vcpus": f["vcpus"], "ram": f["ram"], "disk": f["disk"]}
 		}
@@ -492,6 +499,10 @@ func (s *Server) remove(w http.ResponseWriter, coll string, c collection, o m) {
 	reply(w, 204, nil)
 }
 
+func placeOn(server m, host string) {
+	server["OS-EXT-SRV-ATTR:host"], server["OS-EXT-SRV-ATTR:hypervisor_hostname"] = host, host+".demo"
+}
+
 func (s *Server) action(w http.ResponseWriter, o, in m) {
 	for name, arg := range in {
 		switch name {
@@ -503,6 +514,30 @@ func (s *Server) action(w http.ResponseWriter, o, in m) {
 			s.later(o, "", "SHUTOFF")
 		case "reboot":
 			s.later(o, "REBOOT", "ACTIVE")
+		case "os-migrateLive", "migrate", "evacuate":
+			to := "cmp-2"
+			if o["OS-EXT-SRV-ATTR:host"] == to {
+				to = "cmp-1"
+			}
+			if a, _ := arg.(m); a["host"] != nil {
+				to = fmt.Sprint(a["host"])
+			}
+			placeOn(o, to)
+			if name == "migrate" {
+				s.later(o, "RESIZE", "VERIFY_RESIZE")
+			} else {
+				s.later(o, "MIGRATING", "ACTIVE")
+			}
+		case "resize":
+			s.later(o, "RESIZE", "VERIFY_RESIZE")
+		case "confirmResize", "revertResize":
+			o["status"] = "ACTIVE"
+		case "os-resetState":
+			o["status"] = strings.ToUpper(fmt.Sprint(arg.(m)["state"]))
+		case "os-reset_status":
+			o["status"] = arg.(m)["status"]
+		case "lock", "unlock":
+			o["locked"] = name == "lock"
 		case "os-extend":
 			o["size"] = arg.(m)["new_size"]
 		case "createImage":

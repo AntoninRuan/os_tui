@@ -149,12 +149,28 @@ func matchPath(pattern, path string) bool {
 }
 
 func (s *Server) seedGeneric() {
+	now := time.Now().Add(-50 * time.Hour).UTC().Format(time.RFC3339)
+	for i, o := range s.items["servers"] {
+		placeOn(o, []string{"cmp-1", "cmp-1", "cmp-2"}[i%3])
+	}
+	id := func(coll string, i int) any { return s.items[coll][i]["id"] }
 	project := func(id, name string) m { return m{"id": id, "name": name, "domain_id": "default", "enabled": true} }
 	for path, l := range map[string][]m{
-		"identity/domains":  {{"id": "default", "name": "Default", "enabled": true}},
-		"identity/projects": {project("demo", "demo"), project("p-ops", "ops")},
-		"identity/users":    {{"id": "demo", "name": "demo", "domain_id": "default", "enabled": true}},
-		"identity/roles":    {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
+		"compute/os-services": {
+			{"id": newID(), "host": "cmp-1", "binary": "nova-compute", "zone": "az-a", "status": "enabled", "state": "up", "updated_at": now},
+			{"id": newID(), "host": "cmp-2", "binary": "nova-compute", "zone": "az-b", "status": "disabled", "state": "down",
+				"disabled_reason": "disk swap", "updated_at": now},
+		},
+		"compute/os-hypervisors": {
+			{"id": newID(), "hypervisor_hostname": "cmp-1.demo", "state": "up", "status": "enabled", "hypervisor_type": "QEMU", "host_ip": "10.1.0.1"},
+			{"id": newID(), "hypervisor_hostname": "cmp-2.demo", "state": "down", "status": "disabled", "hypervisor_type": "QEMU", "host_ip": "10.1.0.2"},
+		},
+		"compute/os-aggregates":    {{"id": 1, "name": "general", "availability_zone": "az-a", "hosts": []any{"cmp-1", "cmp-2"}, "metadata": m{"ssd": "true"}}},
+		"compute/os-server-groups": {{"id": newID(), "name": "web", "policy": "anti-affinity", "members": []any{id("servers", 0), id("servers", 1)}}},
+		"identity/domains":         {{"id": "default", "name": "Default", "enabled": true}},
+		"identity/projects":        {project("demo", "demo"), project("p-ops", "ops")},
+		"identity/users":           {{"id": "demo", "name": "demo", "domain_id": "default", "enabled": true}},
+		"identity/roles":           {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
 		"identity/role_assignments": {{"role": m{"id": "r-admin", "name": "admin"}, "user": m{"id": "demo", "name": "demo"},
 			"scope": m{"project": m{"id": "demo", "name": "demo"}}}},
 	} {

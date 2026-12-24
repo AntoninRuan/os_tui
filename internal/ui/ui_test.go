@@ -361,6 +361,46 @@ func TestSecretIsShownOnce(t *testing.T) {
 	d.sees("App credentials (1)")
 }
 
+func TestEmptyAHost(t *testing.T) {
+	d := start(t, false)
+	d.open("hypervisor")
+	d.keys("enter")
+	d.sees("cmp-1.demo › Servers (4)")
+	if !d.m.allProjects {
+		t.Error("the servers of the other projects are not listed")
+	}
+	d.keys("ctrl+a", "m")
+	d.sees("Live migrate: 3 servers")
+	d.m.top().(*formScreen).set("host", "cmp-2")
+	d.keys("ctrl+p")
+	d.sees("server migrate", "--live-migration", "--host cmp-2")
+	d.keys("esc")
+	writes := len(d.s.Writes)
+	d.keys("ctrl+s")
+	if n := len(d.s.Writes) - writes; n != 3 {
+		t.Errorf("%d requests", n)
+	}
+	if got := d.object("server", "web-1").Str("OS-EXT-SRV-ATTR:host"); got != "cmp-2" {
+		t.Errorf("host: %q", got)
+	}
+}
+
+func TestAdminActionsNeedTheRole(t *testing.T) {
+	d := start(t, false)
+	d.s.Roles = nil
+	d.run(d.m.connect("demo", ""))
+	d.open("server")
+	d.keys("a")
+	d.sees("resize")
+	if v := d.m.View(); strings.Contains(v, "migrate") || strings.Contains(v, "HOST") {
+		t.Errorf("admin actions or columns shown:\n%s", v)
+	}
+	d.keys("esc", "m")
+	if len(d.s.Writes) > 0 || d.m.kind().Name != "server" {
+		t.Error("an admin action ran")
+	}
+}
+
 func TestShowAndSetQuotas(t *testing.T) {
 	d := start(t, false)
 	d.open("project")
