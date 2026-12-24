@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -409,6 +411,24 @@ func TestPickerAcceptsTypedValues(t *testing.T) {
 	d.keys("enter")
 	if got := f.values()["project"]; got != "abc123" {
 		t.Fatalf("project: %q", got)
+	}
+}
+
+func TestUploadImage(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "disk.raw")
+	if err := os.WriteFile(file, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := start(t, false)
+	d.open("image")
+	d.keys("n")
+	d.typed("mine")
+	d.keys("tab")
+	d.typed(file)
+	d.keys("ctrl+s")
+	d.sees("Images (5)", "create image mine: done")
+	if w := d.s.Writes; len(w) != 2 || !strings.HasSuffix(w[1], "/file") {
+		t.Errorf("writes: %v", w)
 	}
 }
 

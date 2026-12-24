@@ -219,7 +219,7 @@ func secruleCLI(v Values, n Namer) []*Command {
 }
 
 func volumeCLI(v Values, n Namer) []*Command {
-	return []*Command{command("volume create", v["name"]).opt("--size", v["size"], "--type", v["type"],
+	return []*Command{command("volume create", v["name"]).opt("--size", v["size"], "--type", n("volumetype", v["type"]),
 		"--image", n("image", v["image"]), "--snapshot", n("snapshot", v["snapshot"]), "--availability-zone", v["zone"])}
 }
 

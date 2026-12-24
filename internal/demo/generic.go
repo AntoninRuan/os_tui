@@ -167,6 +167,10 @@ func (s *Server) seedGeneric() {
 		},
 		"compute/os-aggregates":    {{"id": 1, "name": "general", "availability_zone": "az-a", "hosts": []any{"cmp-1", "cmp-2"}, "metadata": m{"ssd": "true"}}},
 		"compute/os-server-groups": {{"id": newID(), "name": "web", "policy": "anti-affinity", "members": []any{id("servers", 0), id("servers", 1)}}},
+		"volumev3/scheduler-stats/get_pools": {
+			{"name": "ceph@ssd#ssd", "capabilities": m{"volume_backend_name": "ssd", "total_capacity_gb": 9000, "free_capacity_gb": 4200}},
+			{"name": "ceph@hdd#hdd", "capabilities": m{"volume_backend_name": "hdd", "total_capacity_gb": 50000, "free_capacity_gb": 31000}},
+		},
 		"network/agents": {
 			{"id": newID(), "host": "net-1", "agent_type": "L3 agent", "alive": true, "admin_state_up": true, "binary": "neutron-l3-agent"},
 			{"id": newID(), "host": "net-2", "agent_type": "DHCP agent", "alive": false, "admin_state_up": true, "binary": "neutron-dhcp-agent"},

@@ -31,12 +31,14 @@ when your administrator role has another name.
 | Compute (admin) | hypervisors, aggregates, compute services, migrations | aggregates | enable / disable a service, hosts of an aggregate |
 | Network | networks, subnets, ports, routers, floating IPs, port forwardings, security groups and rules, trunks, subnet pools, address scopes and groups, QoS, RBAC | all | router interfaces and gateway, floating IP association, bandwidth limits |
 | Network (admin) | agents, segments | | enable / disable an agent |
-| Storage | volumes, snapshots | all | attach, detach, extend |
-| Image | images | | |
+| Storage | volumes, snapshots, backups, volume types, transfers, volume services (admin) | all but services | attach, detach, extend, restore a backup |
+| Image | images | upload | |
 | Identity | projects, application credentials | all | |
 | Identity (admin) | users, groups, roles, role assignments, domains, services, endpoints, regions | all but the last three | |
 
-The form of a server has more fields for an administrator: its host and hypervisor.
+Flavors, volume types and projects are created by an administrator. The forms of an administrator have more fields:
+host and hypervisor of a server, host of a port, distributed / HA routers, owner project of the network resources.
+A picker accepts a typed ID when nothing matches it.
 
 ### As an administrator
 
@@ -46,7 +48,10 @@ These are only shown with the `admin` role or `--admin`; the ones without a key 
 |---|---|
 | Servers | live migrate (`m`), cold migrate, evacuate, reset the state, force delete; HOST column |
 | Compute services | enable, disable, force down, delete; abort or force a live migration from `:migration` |
-| Flavors | properties, access of the projects |
+| Flavors, volume types | properties, access of the projects |
+| Volumes | migrate to another pool (`m`), reset the state, force delete (snapshots and backups too); `:volumepool` |
+| Volume services | enable, disable |
+| Images | deactivate, reactivate |
 | Network | host of a port, external / shared networks, routers and networks of an agent, agents of a router or network |
 | Projects | show and set the compute, volume and network quotas |
 | Identity | enable / disable a project, user or domain; password of a user; members of a group; services, endpoints, regions |
