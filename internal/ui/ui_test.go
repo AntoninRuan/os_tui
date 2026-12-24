@@ -468,6 +468,42 @@ func TestUploadImage(t *testing.T) {
 	}
 }
 
+func TestDescribeFollowsChanges(t *testing.T) {
+	d := start(t, false)
+	d.m.opts.Refresh = time.Nanosecond
+	d.open("network")
+	d.keys("d")
+	if d.m.top().(*textScreen).kind == nil {
+		t.Fatal("not on a described network")
+	}
+	name := d.m.top().(*textScreen).heading
+	d.run(d.m.onTick())
+	if strings.Contains(d.m.View(), "deleted") {
+		t.Fatal("marked as deleted while it exists")
+	}
+	before := d.m.coll("subnet").at
+	d.run(d.m.onTick())
+	if !d.m.coll("subnet").at.After(before) {
+		t.Error("related resources are not refreshed")
+	}
+	c := d.m.coll("network")
+	id := d.object("network", name).Str("id")
+	delete(c.index, id)
+	d.sees("✘ deleted")
+}
+
+func TestReloadConsoleLog(t *testing.T) {
+	d := start(t, false)
+	d.open("server")
+	i := slices.IndexFunc(d.m.kind().Actions, func(a resource.Action) bool { return strings.Contains(a.Label, "console log") })
+	d.keys(d.m.kind().Actions[i].Key)
+	depth, writes := len(d.m.stack), len(d.s.Writes)
+	d.keys("r")
+	if len(d.m.stack) != depth || len(d.s.Writes) != writes+1 {
+		t.Errorf("stack %d -> %d, requests %d -> %d", depth, len(d.m.stack), writes, len(d.s.Writes))
+	}
+}
+
 func TestEmptyAHost(t *testing.T) {
 	d := start(t, false)
 	d.open("hypervisor")

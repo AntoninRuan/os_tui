@@ -26,6 +26,9 @@ type textScreen struct {
 	kind *resource.Kind
 	obj  resource.Object
 	yaml bool
+	gone bool
+	// reload runs the action again to update its output.
+	reload *task
 	// copyText is what the copy key takes when no object is described.
 	copyText string
 
@@ -41,7 +44,9 @@ func newDescribe(k *resource.Kind, o resource.Object, key string, yaml bool) *te
 	t := &textScreen{heading: k.NameOf(o), kind: k, obj: o, yaml: yaml}
 	t.content = func(m *Model) []string {
 		if cur, ok := m.Lookup(key, k.IDOf(o)); ok {
-			t.obj = cur
+			t.obj, t.gone = cur, false
+		} else if c := m.coll(key); !c.at.IsZero() && c.err == nil {
+			t.gone = true
 		}
 		if t.yaml {
 			return yamlLines(t.obj)
@@ -201,6 +206,11 @@ func (t *textScreen) handle(m *Model, k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	if t.reload != nil && lookup(ctxGlobal, k) == cmdRefresh {
+		again := *t.reload
+		again.replace = t
+		return m.do(again), true
+	}
 	c := lookup(ctxText, k)
 	if to, ok := motion(c, t.offset, t.page, t.total); ok {
 		last := max(0, t.total-t.page)
@@ -271,7 +281,11 @@ func (t *textScreen) view(m *Model, w, h int) string {
 		title += dimStyle.Render("  search: ") + t.search.view(30)
 	}
 	var body []string
-	for _, l := range t.content(m) {
+	text := t.content(m)
+	if t.gone {
+		title += badStyle.Render("  ✘ deleted")
+	}
+	for _, l := range text {
 		body = append(body, strings.Split(ansi.Hardwrap(l, max(1, w-2), true), "\n")...)
 	}
 	term := strings.ToLower(t.search.String())

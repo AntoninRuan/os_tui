@@ -478,6 +478,9 @@ func (m *Model) onTick() tea.Cmd {
 	if every > 0 {
 		cmds = append(cmds, m.loadCurrent(every))
 	}
+	if t, ok := m.top().(*textScreen); ok && t.kind != nil && m.opts.Refresh > 0 {
+		cmds = append(cmds, m.loadOlder(m.opts.Refresh, t.shows(m)...))
+	}
 	if watching {
 		cmds = append(cmds, m.loadOlder(fastRefresh, m.watched...))
 	}
@@ -507,6 +510,8 @@ type task struct {
 	kind   *resource.Kind
 	form   *formScreen
 	output func(resource.Object) string
+	// replace is the screen to update with the output, instead of a new one.
+	replace *textScreen
 	// createKey is where to find the created object in the answer.
 	createKey string
 }
@@ -593,7 +598,13 @@ func (m *Model) onResult(msg resultMsg) tea.Cmd {
 		m.stack = slices.DeleteFunc(m.stack, func(s screen) bool { return s == t.form })
 	}
 	if t.output != nil {
-		m.stack = append(m.stack, newOutput(t.label, t.output(msg.obj)))
+		out := newOutput(t.label, t.output(msg.obj))
+		if t.replace != nil {
+			t.replace.content = out.content
+			return nil
+		}
+		out.reload = &t
+		m.stack = append(m.stack, out)
 		return nil
 	}
 	if t.kind == nil {
