@@ -35,6 +35,8 @@ when your administrator role has another name.
 | Identity | projects, application credentials | all | |
 | Identity (admin) | users, groups, roles, role assignments, domains, services, endpoints, regions | all but the last three | |
 
+The form of a server has more fields for an administrator: its host and hypervisor.
+
 ### As an administrator
 
 These are only shown with the `admin` role or `--admin`; the ones without a key are in the actions menu (`a`).

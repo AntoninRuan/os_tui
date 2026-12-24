@@ -314,6 +314,17 @@ func serverForm() *Form {
 			{Key: "keep", Label: "Keep the volume", Type: Bool, Visible: when("boot", "volume"), Help: "Keep it when the server is deleted."},
 			{Key: "count", Label: "Count", Default: "1", Required: true, Validate: intBetween(1, 100)},
 			{Key: "userdata", Label: "User data file", Help: "Path of a cloud-init file."},
+			{Key: "description", Label: "Description"},
+			{Key: "servergroup", Label: "Server group", Type: Select, Kind: "servergroup",
+				Hint: func(o Object) string { return o.Str("policy") }},
+			{Key: "properties", Label: "Properties", Validate: each(isKeyValue), Help: "Comma-separated key=value metadata."},
+			{Key: "tags", Label: "Tags", Help: "Comma-separated."},
+			{Key: "configdrive", Label: "Config drive", Type: Bool},
+			{Key: "host", Label: "Host", Type: Select, Kind: "computehost", Admin: true, Hint: computeHostHint,
+				Help: "Admin: compute host to create the server on. The scheduler still checks that it fits."},
+			{Key: "hypervisor", Label: "Hypervisor", Type: Select, Kind: "hypervisorname", Admin: true,
+				Help: "Admin: hypervisor hostname, for hosts with several nodes."},
+			{Key: "hints", Label: "Scheduler hints", Validate: each(isKeyValue), Help: "Comma-separated key=value."},
 		},
 		CLI: serverCLI,
 		Submit: func(v Values) (Request, error) {
@@ -348,7 +359,25 @@ func serverForm() *Form {
 				}
 				b["user_data"] = base64.StdEncoding.EncodeToString(data)
 			}
-			return post("compute", "/servers", "server", b), nil
+			if v["properties"] != "" {
+				b["metadata"] = v.Map("properties")
+			}
+			if l := v.List("tags"); l != nil {
+				b["tags"] = l
+			}
+			if v.Bool("configdrive") {
+				b["config_drive"] = true
+			}
+			set(b, v, "description", "description", "host", "host", "hypervisor_hostname", "hypervisor")
+			r := post("compute", "/servers", "server", b)
+			hints := v.Map("hints")
+			if v["servergroup"] != "" {
+				hints["group"] = v["servergroup"]
+			}
+			if len(hints) > 0 {
+				r.Body["OS-SCH-HNT:scheduler_hints"] = hints
+			}
+			return r, nil
 		},
 	}
 }

@@ -113,6 +113,25 @@ func serverCLI(v Values, n Namer) []*Command {
 	if v.Int("count") > 1 {
 		c.opt("--min", v["count"], "--max", v["count"])
 	}
+	c.opt("--description", v["description"], "--server-group", v["servergroup"])
+	for _, p := range v.List("properties") {
+		c.opt("--property", p)
+	}
+	for _, t := range v.List("tags") {
+		c.opt("--tag", t)
+	}
+	c.flag("--use-config-drive", v.Bool("configdrive")).opt("--host", v["host"], "--hypervisor-hostname", v["hypervisor"])
+	for _, h := range v.List("hints") {
+		c.opt("--hint", h)
+	}
+	switch {
+	case v["host"] != "" || v["hypervisor"] != "":
+		c.compute = "2.74"
+	case v["tags"] != "":
+		c.compute = "2.52"
+	case v["description"] != "":
+		c.compute = "2.19"
+	}
 	return []*Command{c}
 }
 

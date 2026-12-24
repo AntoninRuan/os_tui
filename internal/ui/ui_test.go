@@ -350,6 +350,41 @@ func TestCLIPreview(t *testing.T) {
 	}
 }
 
+func TestAdminFieldsNeedTheRole(t *testing.T) {
+	d := start(t, false)
+	d.open("server")
+	d.keys("n")
+	d.typed("web-9")
+	for range 3 {
+		d.keys("tab", "enter", "enter")
+	}
+	f := d.m.top().(*formScreen)
+	f.set("host", "cmp-1")
+	d.keys("ctrl+p")
+	d.sees("--os-compute-api-version 2.74", "--host cmp-1")
+	d.keys("esc", "ctrl+s")
+	if got := d.object("server", "web-9").Str("host"); got != "cmp-1" {
+		t.Fatalf("host: %q", got)
+	}
+
+	d.s.Roles = nil
+	d.run(d.m.connect("demo", ""))
+	d.open("server")
+	d.keys("n")
+	for _, fd := range d.m.top().(*formScreen).fields() {
+		if fd.Admin {
+			t.Errorf("%s shown without the admin role", fd.Key)
+		}
+	}
+	if slices.Contains(d.m.shownKinds(), resource.ByName("hypervisor")) {
+		t.Error("hypervisors shown without the admin role")
+	}
+	d.m.opts.Admin = true
+	if !slices.Contains(d.m.shownKinds(), resource.ByName("hypervisor")) {
+		t.Error("--admin does not show the hypervisors")
+	}
+}
+
 func TestSecretIsShownOnce(t *testing.T) {
 	d := start(t, false)
 	d.open("appcred")
