@@ -2,9 +2,12 @@
 
 A terminal UI for OpenStack: browse, create, act on and delete resources.
 
-    make build
-    ./bin/ostui --cloud OVH_PAR         # a cloud of clouds.yaml
-    ./bin/ostui --cloud OVH_PAR --readonly
+The authentication and token caching are inspired by [openstacg](https://github.com/arnaudmorin/openstacg), and its
+authentication plugins work here too.
+
+    make install                  # to ~/.local/bin, or PREFIX=/other/path
+    ostui --cloud OVH_PAR         # a cloud of clouds.yaml
+    ostui --cloud OVH_PAR --readonly
 
 Without `--cloud`, it uses `$OS_CLOUD`, then the `OS_*` variables, then asks.
 
@@ -72,7 +75,7 @@ To empty a host: `:hv`, `⏎` on the host for its servers in every project, `ctr
 ## Authentication
 
 Types: password, token, v3applicationcredential, v3totp. Any other type `foo` runs the `openstacg-auth-foo`
-program, with the same protocol as [openstacg](https://github.com/arnaudmorin/openstacg).
+program, with the same protocol as openstacg.
 
 The token is cached in the Linux kernel keyring, in memory only, until it expires; the catalog goes to
 `~/.cache/ostui/`. Without a keyring there is no cache. `--no-cache` disables it.
