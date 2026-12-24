@@ -61,6 +61,7 @@ func newID() string {
 func Start() *Server {
 	s := &Server{items: map[string][]m{}, Delay: 5 * time.Second, Roles: []m{{"name": "admin"}}}
 	s.seed()
+	s.seedGeneric()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }

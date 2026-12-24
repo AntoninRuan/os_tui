@@ -349,3 +349,35 @@ func TestCLIPreview(t *testing.T) {
 		t.Fatal("the preview wrote something")
 	}
 }
+
+func TestSecretIsShownOnce(t *testing.T) {
+	d := start(t, false)
+	d.open("appcred")
+	d.keys("n")
+	d.typed("ci")
+	d.keys("ctrl+s")
+	d.sees("Shown only once", "demo-secret")
+	d.keys("esc")
+	d.sees("App credentials (1)")
+}
+
+func TestShowAndSetQuotas(t *testing.T) {
+	d := start(t, false)
+	d.open("project")
+	run := func(label string) {
+		k := d.m.list().kind
+		i := slices.IndexFunc(k.Actions, func(a resource.Action) bool { return a.Label == label })
+		d.run(d.m.runAction(k, k.Actions[i], d.m.list().targets(d.m.list().rows(d.m))))
+	}
+	run("show the compute quotas")
+	d.sees("IN_USE", "instances", "20")
+	d.keys("esc")
+	run("set the compute quotas")
+	d.keys("ctrl+s")
+	d.sees("nothing to change")
+	d.m.top().(*formScreen).set("cores", "-1")
+	d.keys("ctrl+s")
+	if w := d.s.Writes; len(w) != 1 || !strings.HasPrefix(w[0], "PUT /os-quota-sets/") {
+		t.Errorf("writes: %v", w)
+	}
+}

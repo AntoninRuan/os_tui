@@ -31,6 +31,17 @@ when your administrator role has another name.
 | Network | networks, subnets, ports, routers, floating IPs, security groups and rules | all | router interfaces and gateway, floating IP association |
 | Storage | volumes, snapshots | all | attach, detach, extend |
 | Image | images | | |
+| Identity | projects, application credentials | all | |
+| Identity (admin) | users, groups, roles, role assignments, domains, services, endpoints, regions | all but the last three | |
+
+### As an administrator
+
+These are only shown with the `admin` role or `--admin`; the ones without a key are in the actions menu (`a`).
+
+| | |
+|---|---|
+| Projects | show and set the compute, volume and network quotas |
+| Identity | enable / disable a project, user or domain; password of a user; members of a group; services, endpoints, regions |
 
 ## Authentication
 
@@ -46,7 +57,7 @@ The token is cached in the Linux kernel keyring, in memory only, until it expire
 |---|---|
 | colours, glyphs, sizes, refresh rate after a change | `internal/ui/theme.go` |
 | keys, footer and help texts | `internal/ui/keymap.go` |
-| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage}.go` |
+| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage,identity}.go` |
 | page layout: header, sidebar, activity, footer | `internal/ui/view.go` |
 | the table, describe view, forms, dialogs | `internal/ui/{list,text_screen,form,modals}.go` |
 | what the overview counts, and the quotas | `internal/resource/quota.go` |

@@ -57,6 +57,8 @@ func (s *Server) generic(w http.ResponseWriter, r *http.Request, svc, path strin
 			return
 		}
 		reply(w, 200, m{k.ListKey: l})
+	case r.Method == "GET" && strings.HasPrefix(path, "/os-quota-sets/"):
+		reply(w, 200, m{"quota_set": m{"id": "demo", "instances": m{"in_use": 6, "limit": 20}, "cores": m{"in_use": 14, "limit": 40}}})
 	case r.Method == "GET":
 		fail(w, 404, "The resource could not be found.")
 	case r.Method == "POST" && k != nil:
@@ -144,4 +146,18 @@ func matchPath(pattern, path string) bool {
 		}
 	}
 	return true
+}
+
+func (s *Server) seedGeneric() {
+	project := func(id, name string) m { return m{"id": id, "name": name, "domain_id": "default", "enabled": true} }
+	for path, l := range map[string][]m{
+		"identity/domains":  {{"id": "default", "name": "Default", "enabled": true}},
+		"identity/projects": {project("demo", "demo"), project("p-ops", "ops")},
+		"identity/users":    {{"id": "demo", "name": "demo", "domain_id": "default", "enabled": true}},
+		"identity/roles":    {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
+		"identity/role_assignments": {{"role": m{"id": "r-admin", "name": "admin"}, "user": m{"id": "demo", "name": "demo"},
+			"scope": m{"project": m{"id": "demo", "name": "demo"}}}},
+	} {
+		s.items[path] = l
+	}
 }

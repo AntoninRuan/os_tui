@@ -130,6 +130,13 @@ func formOf(k *Kind) *Form {
 	return k.Create()
 }
 
+func TestAssignmentPath(t *testing.T) {
+	o := Object{"role": body{"id": "r"}, "group": body{"id": "g"}, "scope": body{"domain": body{"id": "d"}, "OS-INHERIT:inherited_to": "projects"}}
+	if got := assignmentPath(o); got != "/OS-INHERIT/domains/d/groups/g/roles/r/inherited_to_projects" {
+		t.Error(got)
+	}
+}
+
 func TestActionFormsBuild(t *testing.T) {
 	o := Object{"id": "id", "name": "name", "host": "h", "binary": "b", "uuid": "id",
 		"attachments": []any{body{"server_id": "s", "attachment_id": "a", "id": "v"}}}
