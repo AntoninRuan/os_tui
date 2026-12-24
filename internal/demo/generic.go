@@ -193,6 +193,15 @@ func (s *Server) seedGeneric() {
 		"identity/roles":    {{"id": "r-admin", "name": "admin"}, {"id": "r-member", "name": "member"}},
 		"identity/role_assignments": {{"role": m{"id": "r-admin", "name": "admin"}, "user": m{"id": "demo", "name": "demo"},
 			"scope": m{"project": m{"id": "demo", "name": "demo"}}}},
+		"dns/zones": {{"id": "z1", "name": "example.com.", "status": "ACTIVE", "type": "PRIMARY", "ttl": 3600, "email": "admin@example.com"}},
+		"dns/recordsets": {{"id": newID(), "zone_id": "z1", "zone_name": "example.com.", "name": "www.example.com.", "status": "ACTIVE", "type": "A",
+			"records": []any{"203.0.113.10"}, "ttl": 300}},
+		"object-store":                                {{"name": "logs", "count": 2, "bytes": 5 << 20, "last_modified": now}},
+		"object-store/logs":                           {{"name": "2026/12/app.log", "bytes": 4 << 20, "content_type": "text/plain", "last_modified": now}, {"name": "old.log", "bytes": 1 << 20}},
+		"orchestration/stacks":                        {{"id": "st1", "stack_name": "platform", "stack_status": "CREATE_COMPLETE", "creation_time": now}},
+		"orchestration/stacks/platform/st1/resources": {{"resource_name": "net", "resource_type": "OS::Neutron::Net", "resource_status": "CREATE_COMPLETE"}},
+		"key-manager/secrets":                         {{"secret_ref": "http://demo/v1/secrets/s-1", "id": "s-1", "name": "tls-cert", "status": "ACTIVE", "secret_type": "opaque", "created": now}},
+		"baremetal/nodes":                             {{"uuid": "n-1", "name": "rack1-u10", "provision_state": "active", "power_state": "power on", "maintenance": false, "driver": "ipmi"}},
 	} {
 		s.items[path] = l
 	}

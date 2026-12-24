@@ -255,6 +255,7 @@ func init() {
 	Kinds = append(Kinds, networkKinds()...)
 	Kinds = append(Kinds, storageKinds()...)
 	Kinds = append(Kinds, loadBalancerKinds()...)
+	Kinds = append(Kinds, platformKinds()...)
 	Kinds = append(Kinds, identityKinds()...)
 }
 

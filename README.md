@@ -34,6 +34,15 @@ when your administrator role has another name.
 | Storage | volumes, snapshots, backups, volume types, transfers, volume services (admin) | all but services | attach, detach, extend, restore a backup |
 | Image | images | upload | |
 | Load balancing | load balancers, listeners, pools, members, health monitors, L7 policies and rules, amphorae (admin) | all but amphorae | failover, cascade delete |
+| Object store | containers, objects | containers | |
+| Shares | shares, snapshots, share networks | all | |
+| DNS | zones, records | all | |
+| Orchestration | stacks and their resources | stacks | |
+| Containers | clusters, cluster templates | | |
+| Key manager | secrets, secret containers: metadata only, never the payload | | |
+| Bare metal (admin) | nodes, ports | | power on / off |
+| Placement (admin) | resource providers | | |
+| Workflow | workflows, executions | | |
 | Identity | projects, application credentials | all | |
 | Identity (admin) | users, groups, roles, role assignments, domains, services, endpoints, regions | all but the last three | |
 
@@ -56,6 +65,8 @@ These are only shown with the `admin` role or `--admin`; the ones without a key 
 | Network | host of a port, external / shared networks, routers and networks of an agent, agents of a router or network |
 | Projects | show and set the compute, volume and network quotas |
 | Identity | enable / disable a project, user or domain; password of a user; members of a group; services, endpoints, regions |
+| Bare metal | provision state, maintenance, reboot |
+| Placement | inventory and usage of a provider |
 
 To empty a host: `:hv`, `⏎` on the host for its servers in every project, `ctrl+a` to mark them, `m` to live migrate them.
 
@@ -73,7 +84,7 @@ The token is cached in the Linux kernel keyring, in memory only, until it expire
 |---|---|
 | colours, glyphs, sizes, refresh rate after a change | `internal/ui/theme.go` |
 | keys, footer and help texts | `internal/ui/keymap.go` |
-| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage,loadbalancer,identity}.go` |
+| columns, forms, actions and links of a resource, or add one | `internal/resource/{compute,network,storage,loadbalancer,identity,platform}.go` |
 | page layout: header, sidebar, activity, footer | `internal/ui/view.go` |
 | the table, describe view, forms, dialogs | `internal/ui/{list,text_screen,form,modals}.go` |
 | what the overview counts, and the quotas | `internal/resource/quota.go` |

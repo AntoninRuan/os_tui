@@ -139,6 +139,7 @@ func computeKinds() []*Kind {
 			Links: []Link{
 				{Label: "Servers", Kind: "server", Match: sameID("hypervisor_hostname", "OS-EXT-SRV-ATTR:hypervisor_hostname")},
 				{Label: "Compute service", Kind: "computeservice", Match: sameID("service.host", "host")},
+				{Label: "Resource provider", Kind: "provider", Match: sameID("id", "uuid")},
 			},
 			Open: "Servers",
 		},

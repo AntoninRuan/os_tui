@@ -352,6 +352,19 @@ func TestCLIPreview(t *testing.T) {
 	}
 }
 
+func TestEveryKindLoads(t *testing.T) {
+	d := start(t, false)
+	for _, k := range d.m.shownKinds() {
+		d.open(k.Name)
+		if err := d.m.currentData().err; err != nil {
+			t.Errorf("%s: %v", k.Name, err)
+		}
+	}
+	if n := len(d.m.shownKinds()); n < 50 {
+		t.Errorf("only %d kinds shown", n)
+	}
+}
+
 func TestAdminFieldsNeedTheRole(t *testing.T) {
 	d := start(t, false)
 	d.open("server")
